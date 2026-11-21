@@ -379,6 +379,7 @@
     .g2, .hero { grid-template-columns: 1fr; } .kv { grid-template-columns: 1fr; }
   }
 </style>
+  <link rel="stylesheet" href="./sidebar.css?v=1">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
@@ -405,13 +406,16 @@
 </svg>
 
 <div class="overlay" id="overlay"></div>
-<aside class="sidebar" id="sidebar">
-  <div class="sidebar__brand">
+<aside class="sidebar" id="sidebar" data-qb-sidebar="OCM">
+  <div class="sidebar__brand" data-qb-brand>
     <img src="https://raw.githubusercontent.com/qubira/IMAGENES/main/logo2.png" alt="Qubira">
-    <div class="sb-txt" style="flex:1;min-width:0">Qubira OCM<small>Comunicación y Marketing</small></div>
+    <div data-qb-brand-text>
+        <div data-qb-title>QUBIRA</div>
+        <div data-qb-subtitle>OCM &middot; Comunicaci&oacute;n y Marketing</div>
+      </div>
     <button type="button" class="sidebar__toggle" id="sidebar-toggle" title="Contraer menú" aria-label="Contraer menú"><svg class="icon"><use href="#i-chev"/></svg></button>
   </div>
-  <nav>
+  <nav data-qb-nav>
     <div class="nav-label">General</div>
     <button class="nav-item" data-view="resumen"><svg class="icon"><use href="#i-grid"/></svg> Resumen</button>
     <div class="nav-label">TikTok</div>
@@ -432,11 +436,11 @@
     <div class="nav-label">Configuración</div>
     <button class="nav-item" data-view="conexion"><svg class="icon"><use href="#i-link"/></svg> Conexión</button>
   </nav>
-  <div class="sidebar__footer">
+  <div class="sidebar__footer" data-pie-modulo>
     <div class="user"><div class="avatar" id="u-avatar">--</div><div class="sb-txt"><div class="user-name" id="u-nombre"></div><div class="user-role">OCM · Qubira</div></div></div>
     <div class="foot-btns">
-      <a class="foot-btn" id="btn-modulos" href="#"><svg class="icon" style="width:15px;height:15px"><use href="#i-grid"/></svg><span class="sb-txt">Módulos</span></a>
-      <button class="foot-btn" id="btn-salir"><svg class="icon" style="width:15px;height:15px"><use href="#i-out"/></svg><span class="sb-txt">Salir</span></button>
+      <a class="foot-btn" id="btn-modulos" data-pie-cambiar href="#"><svg class="icon" style="width:15px;height:15px"><use href="#i-grid"/></svg><span class="sb-txt">Módulos</span></a>
+      <button class="foot-btn" id="btn-salir" data-pie-salir><svg class="icon" style="width:15px;height:15px"><use href="#i-out"/></svg><span class="sb-txt">Salir</span></button>
     </div>
   </div>
 </aside>
@@ -967,5 +971,7 @@ document.addEventListener('visibilitychange', () => {
 <script src="sesion.js?v=2"></script>
 <!-- Estado del servidor QUBIRA (tiempo encendido y horas de Render) -->
 <script src="https://api-qubira.onrender.com/api/public/estado.js" defer></script>
+
+<script src="./pie-modulo.js?v=1" data-token="ocm_token" defer></script>
 </body>
 </html>
