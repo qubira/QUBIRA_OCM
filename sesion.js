@@ -25,7 +25,7 @@
     overlay.innerHTML = `<div style="background:#fff;border-radius:16px;padding:28px;max-width:340px;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,.25)">
         <div style="width:48px;height:48px;border-radius:50%;background:#fef3c7;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:22px">⏱</div>
         <h3 style="font-size:16px;font-weight:800;margin:0 0 8px;color:#111827">¿Sigues ahí?</h3>
-        <p style="font-size:13px;color:#6b7280;margin:0 0 18px;line-height:1.5">Llevas 1 hora sin actividad. Tu sesión se cerrará en <strong id="ocm-inact-seg">${seg}</strong> segundos.</p>
+        <p style="font-size:13px;color:#6b7280;margin:0 0 18px;line-height:1.5">Llevas un buen rato sin actividad. Tu sesión se cerrará en <strong id="ocm-inact-seg">${seg}</strong> segundos.</p>
         <button id="ocm-inact-seguir" style="width:100%;padding:12px;border:none;border-radius:10px;background:#db2777;color:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit">Seguir conectado</button>
       </div>`;
     document.body.appendChild(overlay);
@@ -42,8 +42,10 @@
   function tick() {
     if (!localStorage.getItem('ocm_token')) return;
     const t = Date.now() - ultima;
-    if (t >= CIERRE_MS) return cerrarSesion();
-    if (t >= AVISO_MS) avisar();
+    // Red de empresa: /api/public/sesion-red.js publica la política (2 h o sin límite)
+    const limRed = window.QubiraSesion && window.QubiraSesion.inactividadMs;
+    if (t >= (limRed || CIERRE_MS)) return cerrarSesion();
+    if (t >= (limRed ? limRed - 30000 : AVISO_MS)) avisar();
   }
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
