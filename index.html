@@ -383,6 +383,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
+  <symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
   <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 12 22 17 22 7"/></symbol>
@@ -418,6 +419,7 @@
   <nav data-qb-nav>
     <div class="nav-label">General</div>
     <button class="nav-item" data-view="resumen"><svg class="icon"><use href="#i-grid"/></svg> Resumen</button>
+    <button class="nav-item" data-view="pendientes"><svg class="icon"><use href="#i-inbox"/></svg> Pendientes</button>
     <div class="nav-label">TikTok</div>
     <button class="nav-item" data-view="crecimiento"><svg class="icon"><use href="#i-trend"/></svg> Crecimiento</button>
     <button class="nav-item" data-view="videos"><svg class="icon"><use href="#i-video"/></svg> Videos <span class="pill" id="n-videos">0</span></button>
@@ -467,6 +469,7 @@ const API = LOCAL ? 'http://localhost:4000' : 'https://api-qubira.onrender.com';
 const LOGIN = LOCAL ? 'http://localhost:5515/login.html' : 'https://qubira-login.vercel.app/login.html';
 const MODULOS = LOCAL ? 'http://localhost:5515/modulo.html' : 'https://qubira-login.vercel.app/modulo.html';
 const VISTAS = {
+  pendientes: ['Pendientes', 'Documentos que te toca revisar o aprobar como OCM'],
   resumen: ['Resumen', 'Vista general de la cuenta de TikTok'],
   crecimiento: ['Crecimiento', 'Evolución diaria de seguidores, likes y videos'],
   videos: ['Videos', 'Rendimiento de cada publicación'],
@@ -648,6 +651,15 @@ function pintar() {
   if (!cfg.configurado) html += `<div class="aviso warn">Faltan variables de TikTok en el servidor. Hasta configurarlas no se puede conectar la cuenta.</div>`;
   if (datos.cuenta?.ultimo_error) html += `<div class="aviso err">Última sincronización con error: ${esc(datos.cuenta.ultimo_error)}</div>`;
 
+  // Pendientes no depende de TikTok: la dibuja la bandeja compartida de la API
+  if (vista === 'pendientes') {
+    if ($('ocm-pendientes')) return; // la sincronización automática de TikTok no vuelve a dibujar la bandeja
+    $('app').innerHTML = '<div id="ocm-pendientes"><p class="muted">Cargando tus pendientes…</p></div>';
+    const c = $('ocm-pendientes');
+    const dibujar = () => { if (document.body.contains(c)) window.qbBandeja.render(c, { token: () => localStorage.getItem('ocm_token') }); };
+    if (window.qbBandeja) dibujar(); else document.addEventListener('qb-bandeja-lista', dibujar, { once: true });
+    return;
+  }
   html += !datos.cuenta ? vistaConectar() : ({ resumen: vResumen, crecimiento: vCrecimiento, videos: vVideos, rendimiento: typeof vRendimientoDet === 'function' ? vRendimientoDet : vRendimiento, analisis: vAnalisis, tendencias: vTendencias, estrategia: vEstrategia, comparador: vComparador, informe: vInforme, laboratorio: vLaboratorio, sitios: vSitios, salud: vSalud, conexion: vConexion }[vista])();
   $('app').innerHTML = html;
   enlazar();
@@ -972,6 +984,7 @@ document.addEventListener('visibilitychange', () => {
 <!-- Estado del servidor QUBIRA (tiempo encendido y horas de Render) -->
 <script src="https://api-qubira.onrender.com/api/public/estado.js" defer></script>
 <script src="https://api-qubira.onrender.com/api/public/sesion-red.js" data-token="ocm_token" defer></script>
+<script src="https://api-qubira.onrender.com/api/public/bandeja.js?v=20261203l" defer></script>
 
 <script src="./pie-modulo.js?v=1" data-token="ocm_token" defer></script>
 </body>
