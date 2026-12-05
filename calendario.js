@@ -11,8 +11,8 @@
   const PROPIA = 'OCM';
   const AREAS = [['OCM', 'OCM'], ['ADG', 'ADG'], ['GG', 'GG'], ['TI', 'OTI'], ['RRHH', 'ORH'], ['SOPORTE', 'OCOS'], ['COMERCIAL', 'ODN'], ['OPP', 'OPP'], ['ODACL', 'ODACL'], ['DST', 'DST']];
   (window.__qbListasAreas ||= []).push([AREAS, PROPIA]);
-  const TIPOS = ['Planificación de contenido', 'Campaña', 'Revisión de métricas', 'Coordinación', 'Reunión con otra área', 'Meta del documento', 'Inicio de meta', 'Otro'];
-  const COLORES = { 'Planificación de contenido': '#db2777', 'Campaña': '#f59e0b', 'Revisión de métricas': '#0891b2', 'Coordinación': '#7c3aed', 'Reunión con otra área': '#8b5cf6', 'Meta del documento': '#059669', 'Inicio de meta': '#10b981', 'Otro': '#64748b' };
+  const TIPOS = ['Publicación', 'Planificación de contenido', 'Campaña', 'Revisión de métricas', 'Coordinación', 'Reunión con otra área', 'Meta del documento', 'Inicio de meta', 'Otro'];
+  const COLORES = { 'Publicación': '#e11d48', 'Planificación de contenido': '#db2777', 'Campaña': '#f59e0b', 'Revisión de métricas': '#0891b2', 'Coordinación': '#7c3aed', 'Reunión con otra área': '#8b5cf6', 'Meta del documento': '#059669', 'Inicio de meta': '#10b981', 'Otro': '#64748b' };
   const EXTERNOS = [['cliente', 'Cliente'], ['postulante', 'Postulante'], ['proveedor', 'Proveedor'], ['consultor', 'Consultor'], ['otro', 'Otro']];
   const ESTADOS = { scheduled: 'Programada', confirmed: 'Confirmada', in_progress: 'En curso', completed: 'Finalizada', cancelled: 'Cancelada' };
   const H_INI = 7, H_FIN = 21, FILA = 48;
