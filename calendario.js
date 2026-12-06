@@ -92,11 +92,11 @@
   .qc-agenda{container-type:inline-size}
   .qc-agenda-grid{display:grid;gap:16px;align-items:start}
   .qc-agenda-grid>*{min-width:0}
-  .qc-agenda-pend .qag-pend{margin:0;border-color:var(--border)}
+  .qc-agenda-pend,.qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden}
+  .qc-agenda-pend .qag-pend{margin:0;border:0;border-radius:0;overflow:visible}
   .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:14px 16px;background:#f8fafc;border-bottom:1px solid var(--border)}
   .qc-agenda-pend .qag-pend li{display:grid;justify-content:stretch}
   .qc-agenda-pend .qag-pend-actions{justify-content:flex-start}
-  .qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden}
   .qc-agenda-cab{display:flex;align-items:center;gap:8px}
   .qc-agenda-cab svg{color:var(--primary)}
   .qc-agenda-cab h3{font-size:16px;line-height:1.45;margin:0}
@@ -108,7 +108,12 @@
   .qc-agenda-fechas .qc-item{flex-wrap:wrap;overflow-wrap:anywhere}
   .qc-agenda-fechas .qc-acc{flex-wrap:wrap;max-width:100%}
   .qc-agenda-fechas .qc-vacio{border:0;background:transparent;box-shadow:none}
-  @container (min-width:800px){.qc-agenda-grid:has(.qc-agenda-pend:not([hidden])){grid-template-columns:minmax(270px,.8fr) minmax(0,1.6fr)}}
+  @container (min-width:800px){
+    .qc-agenda-grid:has(.qc-agenda-pend:not([hidden])){grid-template-columns:minmax(270px,.8fr) minmax(0,1.6fr)}
+    .qc-agenda-pend,.qc-agenda-fechas{max-height:max(16rem,calc(100dvh - 14rem));overflow:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;scroll-padding-top:52px}
+    .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{position:sticky;top:0;z-index:1}
+    .qc-agenda-pend:focus-visible,.qc-agenda-fechas:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  }
   .qc-item{padding:14px;display:flex;gap:12px;align-items:flex-start;border-left:4px solid var(--c,#64748b)}
   .qc-item .t{font-weight:700} .qc-item .m{font-size:12.5px;color:var(--muted);margin-top:4px}
   .qc-item .p{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.5}
@@ -186,8 +191,8 @@
       </div>
       ${st.modo === 'mine' ? `
         <div class="qc-agenda"><div class="qc-agenda-grid">
-          <div id="qc-pend" class="qc-agenda-pend" hidden></div>
-          <section class="qc-agenda-fechas" aria-labelledby="qc-fechas-titulo">
+          <div id="qc-pend" class="qc-agenda-pend" role="region" aria-label="Pendientes de mi agenda" tabindex="0" hidden></div>
+          <section class="qc-agenda-fechas" aria-labelledby="qc-fechas-titulo" tabindex="0">
             <div class="qc-agenda-cab">${ic('cal', 18)}<h3 id="qc-fechas-titulo">Actividades por fecha</h3></div>
             <div id="qc-cont"><div class="spin"></div></div>
           </section>
