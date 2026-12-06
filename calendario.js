@@ -89,6 +89,26 @@
   .qc-barra .sp{flex:1}
   .qc-dia{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin:4px 0 8px}
   .qc-lista{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+  .qc-agenda{container-type:inline-size}
+  .qc-agenda-grid{display:grid;gap:16px;align-items:start}
+  .qc-agenda-grid>*{min-width:0}
+  .qc-agenda-pend .qag-pend{margin:0;border-color:var(--border)}
+  .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:14px 16px;background:#f8fafc;border-bottom:1px solid var(--border)}
+  .qc-agenda-pend .qag-pend li{display:grid;justify-content:stretch}
+  .qc-agenda-pend .qag-pend-actions{justify-content:flex-start}
+  .qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden}
+  .qc-agenda-cab{display:flex;align-items:center;gap:8px}
+  .qc-agenda-cab svg{color:var(--primary)}
+  .qc-agenda-cab h3{font-size:16px;line-height:1.45;margin:0}
+  .qc-agenda-fechas #qc-cont{padding:16px}
+  .qc-agenda-fechas .qc-dia{font-size:14px;color:var(--text);text-transform:none;margin:0 0 10px}
+  .qc-agenda-fechas .qc-dia::first-letter{text-transform:uppercase}
+  .qc-agenda-fechas .qc-lista{margin:0}
+  .qc-agenda-fechas .qc-jornada+.qc-jornada{border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
+  .qc-agenda-fechas .qc-item{flex-wrap:wrap;overflow-wrap:anywhere}
+  .qc-agenda-fechas .qc-acc{flex-wrap:wrap;max-width:100%}
+  .qc-agenda-fechas .qc-vacio{border:0;background:transparent;box-shadow:none}
+  @container (min-width:800px){.qc-agenda-grid:has(.qc-agenda-pend:not([hidden])){grid-template-columns:minmax(270px,.8fr) minmax(0,1.6fr)}}
   .qc-item{padding:14px;display:flex;gap:12px;align-items:flex-start;border-left:4px solid var(--c,#64748b)}
   .qc-item .t{font-weight:700} .qc-item .m{font-size:12.5px;color:var(--muted);margin-top:4px}
   .qc-item .p{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.5}
@@ -164,8 +184,14 @@
         <span class="sp"></span>
         <button type="button" class="btn btn-primary" data-qc="nueva">${ic('mas')} Nueva reunión</button>
       </div>
-      ${st.modo === 'mine' ? '<div id="qc-pend" hidden></div>' : ''}
-      <div id="qc-cont"><div class="spin"></div></div>`;
+      ${st.modo === 'mine' ? `
+        <div class="qc-agenda"><div class="qc-agenda-grid">
+          <div id="qc-pend" class="qc-agenda-pend" hidden></div>
+          <section class="qc-agenda-fechas" aria-labelledby="qc-fechas-titulo">
+            <div class="qc-agenda-cab">${ic('cal', 18)}<h3 id="qc-fechas-titulo">Actividades por fecha</h3></div>
+            <div id="qc-cont"><div class="spin"></div></div>
+          </section>
+        </div></div>` : '<div id="qc-cont"><div class="spin"></div></div>'}`;
     el.onclick = clic; el.onchange = cambio; el.oninput = escribe;
     cargar();
   }
@@ -235,8 +261,10 @@
     if (!st.reuniones.length) { c.innerHTML = `<div class="card qc-vacio">${ic('cal', 28)}<p style="margin-top:10px">No hay reuniones en este rango</p></div>`; return; }
     const g = {}; st.reuniones.forEach(m => { (g[m.meeting_date] ||= []).push(m); });
     c.innerHTML = Object.entries(g).map(([d, items]) => `
-      <div class="qc-dia">${new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
-      <div class="qc-lista">${items.map(tarjeta).join('')}</div>`).join('');
+      <section class="qc-jornada">
+        <h4 class="qc-dia"><time datetime="${esc(d)}">${new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</time></h4>
+        <div class="qc-lista">${items.map(tarjeta).join('')}</div>
+      </section>`).join('');
   }
   function tarjeta(m) {
     const priv = m.visibility === 'busy_only';
