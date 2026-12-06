@@ -92,16 +92,16 @@
   .qc-agenda{container-type:inline-size}
   .qc-agenda-grid{display:grid;gap:16px;align-items:start}
   .qc-agenda-grid>*{min-width:0}
-  .qc-agenda-pend,.qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden}
+  .qc-agenda-pend,.qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.05)}
   .qc-agenda-pend .qag-pend{margin:0;border:0;border-radius:0;overflow:visible}
-  .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:14px 16px;background:#f8fafc;border-bottom:1px solid var(--border)}
+  .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:14px 16px;background:linear-gradient(100deg,var(--primary-light,#fdf2f8),#f8fafc 80%);border-bottom:1px solid var(--border)}
   .qc-agenda-pend .qag-pend li{display:grid;justify-content:stretch}
   .qc-agenda-pend .qag-pend-actions{justify-content:flex-start}
   .qc-agenda-cab{display:flex;align-items:center;gap:8px}
   .qc-agenda-cab svg{color:var(--primary)}
   .qc-agenda-cab h3{font-size:16px;line-height:1.45;margin:0}
   .qc-agenda-fechas #qc-cont{padding:16px}
-  .qc-agenda-fechas .qc-dia{font-size:14px;color:var(--text);text-transform:none;margin:0 0 10px}
+  .qc-agenda-fechas .qc-dia{font-size:14px;color:var(--text);text-transform:none;margin:0 0 10px;padding:6px 10px;border-radius:8px;background:#f8fafc}
   .qc-agenda-fechas .qc-dia::first-letter{text-transform:uppercase}
   .qc-agenda-fechas .qc-lista{margin:0}
   .qc-agenda-fechas .qc-jornada+.qc-jornada{border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
@@ -110,7 +110,8 @@
   .qc-agenda-fechas .qc-vacio{border:0;background:transparent;box-shadow:none}
   @container (min-width:800px){
     .qc-agenda-grid:has(.qc-agenda-pend:not([hidden])){grid-template-columns:minmax(270px,.8fr) minmax(0,1.6fr)}
-    .qc-agenda-pend,.qc-agenda-fechas{max-height:max(16rem,calc(100dvh - 14rem));overflow:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;scroll-padding-top:52px}
+    .qc-agenda-pend,.qc-agenda-fechas{max-height:max(16rem,calc(100dvh - 14rem));overflow:auto;overscroll-behavior-y:contain;scrollbar-width:none;scroll-padding-top:52px}
+    .qc-agenda-pend::-webkit-scrollbar,.qc-agenda-fechas::-webkit-scrollbar{display:none}
     .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{position:sticky;top:0;z-index:1}
     .qc-agenda-pend:focus-visible,.qc-agenda-fechas:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   }
@@ -149,7 +150,7 @@
   .qc-det p{margin-bottom:8px;font-size:13.5px} .qc-det ul{margin:4px 0 0 18px}
   @media (max-width:640px){.qc-form .f3,.qc-form .f2{grid-template-columns:1fr}}`;
 
-  const st = { modo: 'area', f: { area: PROPIA, participante: '', tipo: '', desde: hoyIso(), hasta: '', estado: '' }, reuniones: [], sem: 0, editando: null, sel: [], ext: [], conf: [], dir: [], img: null, chk: 0, el: null };
+  const st = { modo: 'mine', f: { area: PROPIA, participante: '', tipo: '', desde: hoyIso(), hasta: '', estado: '' }, reuniones: [], sem: 0, editando: null, sel: [], ext: [], conf: [], dir: [], img: null, chk: 0, el: null };
   let tDir, tFil;
 
   function montarCss() {
@@ -494,5 +495,12 @@
       ${soyParte(m) ? `<button type="button" class="btn btn-primary" style="margin-top:10px" onclick="window.ocmCalendario.gestionar('${esc(m.id)}')">${ic('check', 14)} Gestionar asistencia / cierre / postergación</button>` : ''}</div>`, false);
   }
 
-  window.ocmCalendario = { render, gestionar };
+  window.ocmCalendario = {
+    render(el) {
+      st.modo = 'mine';
+      st.sem = 0;
+      render(el);
+    },
+    gestionar,
+  };
 })();
