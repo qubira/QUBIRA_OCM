@@ -14,7 +14,7 @@
   const TIPOS = ['Publicación', 'Planificación de contenido', 'Campaña', 'Revisión de métricas', 'Coordinación', 'Reunión con otra área', 'Meta del documento', 'Inicio de meta', 'Otro'];
   const COLORES = { 'Publicación': '#e11d48', 'Planificación de contenido': '#db2777', 'Campaña': '#f59e0b', 'Revisión de métricas': '#0891b2', 'Coordinación': '#7c3aed', 'Reunión con otra área': '#8b5cf6', 'Meta del documento': '#059669', 'Inicio de meta': '#10b981', 'Otro': '#64748b' };
   const EXTERNOS = [['cliente', 'Cliente'], ['postulante', 'Postulante'], ['proveedor', 'Proveedor'], ['consultor', 'Consultor'], ['otro', 'Otro']];
-  const ESTADOS = { scheduled: 'Programada', confirmed: 'Confirmada', in_progress: 'En curso', completed: 'Finalizada', cancelled: 'Cancelada' };
+  const ESTADOS = { scheduled: 'Programada', confirmed: 'Confirmada', in_progress: 'En curso', completed: 'Realizada', not_held: 'No realizada', cancelled: 'Cancelada' };
   const H_INI = 7, H_FIN = 21, FILA = 48;
   const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -39,9 +39,26 @@
     video: '<rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="22 8 16 12 22 16 22 8"/>',
     pin: '<path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
     cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    check: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     candado: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   const ic = (n, s = 15) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[n]}</svg>`;
+
+  // Gestión compartida de la actividad (asistencia, cierre, reprogramación por consenso)
+  (function cargarGestion() {
+    if (window.qbAgenda || document.getElementById('qag-js')) return;
+    const sc = document.createElement('script'); sc.id = 'qag-js'; sc.src = API + '/api/public/agenda-gestion.js?v=2'; sc.setAttribute('data-token', 'ocm_token');
+    sc.onload = () => { if (st.el && document.body.contains(st.el)) cargar(); };
+    document.head.appendChild(sc);
+  })();
+  const yoId = () => String(usuario().id || '');
+  const soyParte = m => (m.participants || []).some(p => p.participant_type === 'internal' && String(p.user_id) === yoId());
+  const internos = m => (m.participants || []).filter(p => p.participant_type === 'internal');
+  function gestionar(id) {
+    if (!window.qbAgenda) return aviso('Cargando la gestión de actividades, intenta en un momento', true);
+    cerrar();
+    window.qbAgenda.abrir(id, { onCambio: cargar });
+  }
 
   async function pedir(ruta, op = {}) {
     const headers = { Authorization: 'Bearer ' + tok(), ...(op.body && !(op.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...(op.headers || {}) };
@@ -74,6 +91,8 @@
   .qc-acc button{width:30px;height:30px;border:1px solid var(--border);border-radius:8px;display:grid;place-items:center;color:var(--muted);background:#fff}
   .qc-acc button:hover{color:var(--primary);border-color:var(--primary)}
   .qc-vacio{padding:36px;text-align:center;color:var(--muted)}
+  .qc-bd.warn{background:#fffbeb;color:#b45309} .qc-acc button.gest{width:auto;padding:0 10px;gap:5px;display:inline-flex;align-items:center;font-size:12px;font-weight:700;color:var(--primary);border-color:var(--primary)}
+  .qc-ps{font-size:11px;font-weight:700;margin-left:4px} .qc-ps.ok{color:var(--ok)} .qc-ps.no{color:var(--err)} .qc-ps.warn{color:#b45309}
   .qc-sem{padding:0;overflow:hidden}
   .qc-sem-cab{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--border);gap:8px}
   .qc-sem-cab button.nav{padding:4px;color:var(--muted)}
@@ -138,6 +157,7 @@
         <span class="sp"></span>
         <button type="button" class="btn btn-primary" data-qc="nueva">${ic('mas')} Nueva reunión</button>
       </div>
+      ${st.modo === 'mine' ? '<div id="qc-pend" hidden></div>' : ''}
       <div id="qc-cont"><div class="spin"></div></div>`;
     el.onclick = clic; el.onchange = cambio; el.oninput = escribe;
     cargar();
@@ -147,7 +167,7 @@
     const m = e.target.closest('[data-qc-modo]'); if (m) { st.modo = m.dataset.qcModo; st.sem = 0; return render(st.el); }
     const b = e.target.closest('[data-qc]'); if (!b) return;
     const id = b.dataset.id;
-    ({ nueva: () => abrirForm(), ver: () => ver(id), editar: () => abrirForm(id), cancelar: () => cancelar(id), borrar: () => borrar(id),
+    ({ nueva: () => abrirForm(), ver: () => ver(id), gestionar: () => gestionar(id), editar: () => abrirForm(id), cancelar: () => cancelar(id), borrar: () => borrar(id),
       hoy: () => { st.sem = 0; cargar(); }, ant: () => { st.sem--; cargar(); }, sig: () => { st.sem++; cargar(); } }[b.dataset.qc] || (() => {}))();
   }
   function cambio(e) { const k = e.target.dataset.qcF; if (k && k !== 'participante') { st.f[k] = e.target.value; cargar(); } }
@@ -172,6 +192,8 @@
       if (st.f.participante) { const q = st.f.participante.toLowerCase(); rs = rs.filter(m => (m.participants || []).some(x => (x.user_name || x.external_name || '').toLowerCase().includes(q))); }
       if (st.f.tipo) rs = rs.filter(m => (m.meeting_type || '').toLowerCase() === st.f.tipo.toLowerCase());
       st.reuniones = rs; pintarLista(c);
+      const pend = document.getElementById('qc-pend');
+      if (pend && window.qbAgenda) window.qbAgenda.pendientes(pend, { onCambio: cargar });
     } catch (err) { c.innerHTML = `<div class="card qc-vacio">${esc(err.message || 'No se pudo cargar el calendario')}</div>`; }
   }
 
@@ -181,9 +203,25 @@
     const href = v ? (/^https?:\/\//i.test(m.location) ? m.location : 'https://' + m.location) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.location);
     return `<a class="qc-bd" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(l + ' · ' + m.location)}">${ic(v ? 'video' : 'pin', 12)} ${l}</a>`;
   }
+  const MARCA = { asistio: ['✓ Asistió', 'ok'], tardanza: ['Tardanza', 'warn'], no_asistio: ['✗ No asistió', 'no'], justificada: ['Justificada', 'warn'] };
+  const marcaPersona = p => p.asistencia && MARCA[p.asistencia] ? `<span class="qc-ps ${MARCA[p.asistencia][1]}">${MARCA[p.asistencia][0]}</span>`
+    : p.rsvp === 'declinado' ? `<span class="qc-ps no" title="${esc(p.rsvp_motivo || '')}">No asistirá</span>`
+    : p.rsvp === 'confirmado' ? '<span class="qc-ps ok">Confirmó</span>' : '';
   const persona = p => p.participant_type === 'external'
-    ? `${esc(p.external_name)} (${esc((EXTERNOS.find(k => k[0] === p.external_kind) || [])[1] || p.external_kind)})`
-    : `${esc(p.user_name || '—')}${p.user_area ? ' — ' + esc(p.user_area) : ''}${p.user_cargo ? ' — ' + esc(p.user_cargo) : ''}`;
+    ? `${esc(p.external_name)} (${esc((EXTERNOS.find(k => k[0] === p.external_kind) || [])[1] || p.external_kind)})${marcaPersona(p)}`
+    : `${esc(p.user_name || '—')}${p.user_area ? ' — ' + esc(p.user_area) : ''}${p.user_cargo ? ' — ' + esc(p.user_cargo) : ''}${marcaPersona(p)}`;
+  function estadoBadges(m) {
+    if (m.status === 'cancelled') return '<span class="qc-bd no">Cancelada</span>';
+    let b = m.resultado === 'realizada' ? '<span class="qc-bd ok">Se realizó</span>'
+      : m.resultado === 'no_realizada' ? `<span class="qc-bd no" title="${esc(m.resultado_motivo || '')}">No se realizó</span>`
+      : m.termino ? '<span class="qc-bd warn">Pendiente de cierre</span>'
+      : `<span class="qc-bd ok">${ESTADOS[m.status] || 'Programada'}</span>`;
+    if (m.reprog_pendiente) b += '<span class="qc-bd warn">Reprogramación por aprobar</span>';
+    if (m.reprogramaciones) b += `<span class="qc-bd" title="Fecha original: ${esc(m.fecha_original || '')} ${esc(String(m.inicio_original || '').slice(0, 5))}">Reprogramada${m.reprogramaciones > 1 ? ' ×' + m.reprogramaciones : ''}</span>`;
+    const dec = internos(m).filter(p => p.rsvp === 'declinado').length;
+    if (dec && !m.resultado) b += `<span class="qc-bd no">${dec} no asistirá${dec > 1 ? 'n' : ''}</span>`;
+    return b;
+  }
 
   function pintarLista(c) {
     if (!st.reuniones.length) { c.innerHTML = `<div class="card qc-vacio">${ic('cal', 28)}<p style="margin-top:10px">No hay reuniones en este rango</p></div>`; return; }
@@ -194,7 +232,7 @@
   }
   function tarjeta(m) {
     const priv = m.visibility === 'busy_only';
-    const est = m.status === 'cancelled' ? '<span class="qc-bd no">Cancelada</span>' : `<span class="qc-bd ok">${ESTADOS[m.status] || 'Programada'}</span>`;
+    const est = priv ? '' : estadoBadges(m);
     const parts = (m.participants || []).map(persona).join('<br>');
     return `<div class="card qc-item" style="--c:${color(m.meeting_type)}">
       <div style="flex:1;min-width:0">
@@ -205,6 +243,7 @@
         ${priv ? '<div class="p">Sin acceso al detalle de esta reunión</div>' : ''}
       </div>
       ${priv ? '' : `<div class="qc-acc">
+        ${soyParte(m) ? `<button type="button" class="gest" data-qc="gestionar" data-id="${m.id}" title="Asistencia, cierre y postergación">${ic('check', 14)} Gestionar</button>` : ''}
         <button type="button" data-qc="ver" data-id="${m.id}" title="Ver detalle">${ic('ojo')}</button>
         <button type="button" data-qc="editar" data-id="${m.id}" title="Editar">${ic('lapiz')}</button>
         <button type="button" data-qc="cancelar" data-id="${m.id}" title="Cancelar">${ic('ban')}</button>
@@ -310,6 +349,11 @@
     st.ext = ed ? (ed.participants || []).filter(p => p.participant_type === 'external').map(p => ({ name: p.external_name, kind: p.external_kind })) : [];
     modal(ed ? 'Editar reunión' : 'Nueva reunión', ed ? ed.title : 'Programar reunión de OCM', cuerpoForm(ed), true);
     enlazarForm();
+    if (ed && (internos(ed).length >= 2 || ed.resultado)) {
+      ['qc-fecha', 'qc-ini', 'qc-fin'].forEach(i => { const x = document.getElementById(i); if (x) x.disabled = true; });
+      const g = document.getElementById('qc-fecha').closest('.g');
+      g.insertAdjacentHTML('afterend', `<p style="font-size:12px;color:var(--muted);margin:-4px 0 12px">${ed.resultado ? 'La actividad ya fue cerrada: su horario no cambia.' : 'Con 2 o más participantes, la fecha y la hora solo cambian con «Gestionar › Postergar», cuando todos aceptan.'}</p>`);
+    }
     document.getElementById('qc-titulo').focus();
   }
 
@@ -402,8 +446,9 @@
       ${m.motivo ? `<p><b>Motivo:</b> ${esc(m.motivo)}</p>` : ''}
       ${m.description ? `<p><b>Descripción:</b></p><p style="white-space:pre-wrap">${esc(m.description)}</p>` : ''}
       <p><b>Participantes:</b></p><ul>${ps || '<li>Sin participantes</li>'}</ul>
-      <p style="color:var(--muted);margin-top:10px">Programada por ${esc(m.created_by_name || '—')}</p></div>`, false);
+      <p style="color:var(--muted);margin-top:10px">Programada por ${esc(m.created_by_name || '—')}</p>
+      ${soyParte(m) ? `<button type="button" class="btn btn-primary" style="margin-top:10px" onclick="window.ocmCalendario.gestionar('${esc(m.id)}')">${ic('check', 14)} Gestionar asistencia / cierre / postergación</button>` : ''}</div>`, false);
   }
 
-  window.ocmCalendario = { render };
+  window.ocmCalendario = { render, gestionar };
 })();
