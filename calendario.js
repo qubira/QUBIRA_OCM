@@ -90,37 +90,23 @@
   .qc-dia{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin:4px 0 8px}
   .qc-lista{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
   .qc-agenda{container-type:inline-size}
-  .qc-agenda-grid{display:grid;gap:20px;align-items:start}
+  .qc-agenda-grid{display:grid;gap:16px;align-items:start}
   .qc-agenda-grid>*{min-width:0}
-  .qc-agenda-pend,.qc-agenda-fechas{border:1px solid #dce3ed;border-radius:18px;background:#fff;overflow:hidden}
+  .qc-agenda-pend,.qc-agenda-fechas{border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.05)}
   .qc-agenda-pend .qag-pend{margin:0;border:0;border-radius:0;overflow:visible}
-  .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:15px 18px;background:#17233a;color:#fff;font-size:16px;line-height:1.5}
-  .qc-agenda-pend .qag-pend h3{display:flex;align-items:center;gap:10px;border:0}
-  .qc-agenda-pend .qag-pend h3::before{content:'';width:8px;height:8px;border-radius:50%;background:#f69bc5;flex:none}
-  .qc-agenda-pend .qag-pend section{padding:14px}
-  .qc-agenda-pend .qag-pend h4{justify-content:space-between;padding:0 3px;margin-bottom:8px}
-  .qc-agenda-pend .qag-pend li,.qc-agenda-pend .qag-pend li+li{display:grid;justify-content:stretch;padding:10px;margin-bottom:7px;border:1px solid #e5eaf1;border-radius:10px;background:#fafbfd}
-  .qc-agenda-pend .qag-pend details{border:0}
-  .qc-agenda-pend .qag-pend summary{color:#a51259;padding:5px 3px}
+  .qc-agenda-pend .qag-pend h3,.qc-agenda-cab{padding:14px 16px;background:linear-gradient(100deg,var(--primary-light,#fdf2f8),#f8fafc 80%);border-bottom:1px solid var(--border)}
+  .qc-agenda-pend .qag-pend li{display:grid;justify-content:stretch}
   .qc-agenda-pend .qag-pend-actions{justify-content:flex-start}
-  .qc-agenda-cab{display:flex;align-items:center;gap:10px}
-  .qc-agenda-cab svg{color:#f69bc5;flex:none}
-  .qc-agenda-cab h3{font:inherit;font-weight:700;margin:0}
-  .qc-agenda-fechas #qc-cont{padding:16px;background:#f4f6fa}
-  .qc-agenda-fechas .qc-dia{display:flex;align-items:center;gap:10px;font-size:14px;color:#25344e;text-transform:none;margin:0 0 12px}
-  .qc-agenda-fechas .qc-dia time{display:block}
-  .qc-agenda-fechas .qc-dia time::first-letter{text-transform:uppercase}
-  .qc-agenda-dia-num{display:grid;place-items:center;min-width:38px;height:36px;border-radius:9px;background:#e6ebf4;color:#25344e;font-size:16px;font-variant-numeric:tabular-nums}
-  .qc-agenda-fechas .qc-lista{margin:0;gap:10px}
+  .qc-agenda-cab{display:flex;align-items:center;gap:8px}
+  .qc-agenda-cab svg{color:var(--primary)}
+  .qc-agenda-cab h3{font-size:16px;line-height:1.45;margin:0}
+  .qc-agenda-fechas #qc-cont{padding:16px}
+  .qc-agenda-fechas .qc-dia{font-size:14px;color:var(--text);text-transform:none;margin:0 0 10px;padding:6px 10px;border-radius:8px;background:#f8fafc}
+  .qc-agenda-fechas .qc-dia::first-letter{text-transform:uppercase}
+  .qc-agenda-fechas .qc-lista{margin:0}
   .qc-agenda-fechas .qc-jornada+.qc-jornada{border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
-  .qc-agenda-fechas .qc-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;padding:14px;border:1px solid #dce3ed;border-top:3px solid var(--c);border-radius:12px;box-shadow:none;overflow-wrap:anywhere}
-  .qc-agenda-hora{min-width:48px;color:#25344e;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.2}
-  .qc-agenda-hora small{display:block;margin-top:4px;color:#586782;font-size:12px;font-weight:500}
-  .qc-agenda-fechas .qc-titulo{display:block;font-size:15px;line-height:1.35;color:#17233a}
-  .qc-agenda-meta{display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap;margin-top:7px}
-  .qc-agenda-fechas .qc-acc{grid-column:1/-1;flex-wrap:wrap;max-width:100%;width:100%;justify-content:flex-end;border-top:1px solid #e9edf3;padding-top:9px}
-  .qc-agenda-fechas .qc-acc .gest{margin-right:auto;color:#fff;background:#a51259;border-color:#a51259}
-  .qc-agenda-fechas .qc-acc .gest:hover{background:#841044;border-color:#841044}
+  .qc-agenda-fechas .qc-item{flex-wrap:wrap;overflow-wrap:anywhere}
+  .qc-agenda-fechas .qc-acc{flex-wrap:wrap;max-width:100%}
   .qc-agenda-fechas .qc-vacio{border:0;background:transparent;box-shadow:none}
   @container (min-width:800px){
     .qc-agenda-grid:has(.qc-agenda-pend:not([hidden])){grid-template-columns:minmax(270px,.8fr) minmax(0,1.6fr)}
@@ -280,24 +266,20 @@
   function pintarLista(c) {
     if (!st.reuniones.length) { c.innerHTML = `<div class="card qc-vacio">${ic('cal', 28)}<p style="margin-top:10px">No hay reuniones en este rango</p></div>`; return; }
     const g = {}; st.reuniones.forEach(m => { (g[m.meeting_date] ||= []).push(m); });
-    const personal = st.modo === 'mine';
     c.innerHTML = Object.entries(g).map(([d, items]) => `
       <section class="qc-jornada">
-        <h4 class="qc-dia">${personal ? `<span class="qc-agenda-dia-num" aria-hidden="true">${esc(d.slice(8, 10))}</span>` : ''}<time datetime="${esc(d)}">${new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</time></h4>
-        <div class="qc-lista">${items.map(m => tarjeta(m, personal)).join('')}</div>
+        <h4 class="qc-dia"><time datetime="${esc(d)}">${new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</time></h4>
+        <div class="qc-lista">${items.map(tarjeta).join('')}</div>
       </section>`).join('');
   }
-  function tarjeta(m, personal) {
+  function tarjeta(m) {
     const priv = m.visibility === 'busy_only';
     const est = priv ? '' : estadoBadges(m);
     const parts = (m.participants || []).map(persona).join('<br>');
-    const inicio = esc(m.start_time.slice(0, 5)), fin = esc(m.end_time.slice(0, 5)), tipo = esc(m.meeting_type);
-    const titulo = `<span class="t qc-titulo">${esc(m.title)}</span>`;
-    const etiquetas = `<span class="qc-bd area">${esc(etiquetaArea(m.area))}</span>${est}${modalidad(m)}${priv ? `<span class="qc-bd">${ic('candado', 11)} Privada</span>` : ''}`;
     return `<div class="card qc-item" style="--c:${color(m.meeting_type)}">
-      ${personal ? `<div class="qc-agenda-hora" aria-label="De ${inicio} a ${fin}">${inicio}<small>${fin}</small></div>` : ''}
       <div style="flex:1;min-width:0">
-        ${personal ? `${titulo}<div class="qc-agenda-meta">${etiquetas}</div>${tipo ? `<div class="m">${tipo}</div>` : ''}` : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${titulo}${etiquetas}</div><div class="m">${inicio} — ${fin}${tipo ? ' · ' + tipo : ''}</div>`}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="t">${esc(m.title)}</span><span class="qc-bd area">${esc(etiquetaArea(m.area))}</span>${est}${modalidad(m)}${priv ? `<span class="qc-bd">${ic('candado', 11)} Privada</span>` : ''}</div>
+        <div class="m">${m.start_time.slice(0, 5)} — ${m.end_time.slice(0, 5)}${m.meeting_type ? ' · ' + esc(m.meeting_type) : ''}</div>
         ${!priv && m.motivo ? `<div style="font-size:13.5px;margin-top:6px">${esc(m.motivo)}</div>` : ''}
         ${!priv && parts ? `<div class="p">${parts}</div>` : ''}
         ${priv ? '<div class="p">Sin acceso al detalle de esta reunión</div>' : ''}
