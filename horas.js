@@ -71,7 +71,7 @@ function barras24(valores, color, sufijo = '', todasLasHoras = false) {
 
 function vCrecimientoHoras() {
   const filas = filasHora(), d = estado.horas[fechaModo()];
-  const cab = `<section class="card panel" style="margin-bottom:16px"><div class="sec-title">Evolución por hora · ${esc(tituloDia())} ${selectorRango()}</div>`;
+  const cab = `<section class="card panel" style="margin-bottom:16px"><div class="sec-title">Evolución por hora · ${esc(tituloDia())} ${selectorRango()} ${selectorVista()}</div>`;
   if (!filas) return cab + '<div class="spin"></div></section>';
   if (d?.error) return cab + `<p class="vacio">${esc(d.error)}</p></section>`;
   const ini = filas[0] || {}, fin = filas.at(-1) || {};

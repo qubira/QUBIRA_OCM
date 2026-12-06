@@ -340,6 +340,7 @@
   .st-click { cursor: pointer; } .st-click:hover td { background: #f5f3ff; }
   /* Selector de rango */
   .seg-rango { flex-wrap: wrap; align-items: center; }
+  .seg-vista { margin-left: 6px; }
   .rango-dia { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; margin-left: 4px; background: #fff; color: var(--text); }
   /* Indicador «En vivo» */
   .en-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ok); background: #ecfdf5; border-radius: 99px; padding: 4px 10px; white-space: nowrap; flex: none; }
@@ -723,7 +724,7 @@ function vResumen() {
       ${kpi('Alcance por video', fpct(m.alcance), `<div class="delta eq">vistas medias / seguidores</div>`, 'i-trend', '#0d9488')}
     </section>
     <section class="grid g21">
-      <div class="card panel"><div class="sec-title">Seguidores y likes ${selectorRango()}</div>${grafico(['seguidores', 'likes'])}</div>
+      <div class="card panel"><div class="sec-title">Seguidores y likes ${selectorRango()} ${selectorVista()}</div>${grafico(['seguidores', 'likes'])}</div>
       <div class="card panel"><div class="sec-title">Top 5 por vistas <a class="chip" href="#videos">Ver todos</a></div>
         ${top.length ? `<div class="top-list">${top.map((x, i) => itemVideo(x, i + 1)).join('')}</div>` : '<p class="vacio">Aún no hay videos.</p>'}</div>
     </section>
@@ -753,6 +754,12 @@ function hallazgos() {
   return out.map(([e, t, d]) => `<div class="insight"><span class="e">${e}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('');
 }
 
+// Vista del gráfico: «ganado» parte de 0 (lo sumado en el periodo); «total» muestra el valor acumulado.
+// Por defecto: Ganado en Hoy / Día, Total en rangos largos. Al cambiar el rango vuelve al valor por defecto.
+const vistaCrec = () => estado.vistaCrec || (estado.rango === 'hoy' || estado.rango === 'dia' ? 'ganado' : 'total');
+function selectorVista() {
+  return `<span class="seg seg-vista" id="vista-crec" title="Ganado: parte de 0 y muestra lo sumado en el periodo · Total: valor acumulado">${[['ganado', 'Ganado'], ['total', 'Total']].map(([v, t]) => `<button data-v="${v}" class="${vistaCrec() === v ? 'on' : ''}">${t}</button>`).join('')}</span>`;
+}
 function selectorRango() {
   const ops = [['hoy', 'Hoy'], ['dia', 'Día'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [365, 'Año']];
   return `<span class="seg seg-rango" id="rango">${ops.map(([d, t]) => `<button data-d="${d}" class="${estado.rango === d ? 'on' : ''}">${t}</button>`).join('')}${estado.rango === 'dia' ? `<input type="date" id="rango-dia" class="rango-dia" value="${estado.dia || hoyLima()}" max="${hoyLima()}">` : ''}</span>`;
@@ -779,17 +786,25 @@ function grafico(campos) {
   const horaActual = fechaModo() === hoyLima() ? new Date(Date.now() - 5 * 36e5).getUTCHours() : 23;
   const paso = Math.max(1, Math.ceil(n / 10));                     // cuántos puntos llevan número/fecha
   const conEtiqueta = i => i === n - 1 || (i % paso === 0 && n - 1 - i >= paso * 0.7);
+  const ganado = vistaCrec() === 'ganado';
+  const fmt = v => ganado ? (v > 0 ? '+' : '') + num(v) : num(v);
+  // Paso "redondo" y entero (1, 2, 5, 10, 20, 50…) para que el eje no repita valores
+  const pasoEje = bruto => { if (bruto <= 1) return 1; const p = 10 ** Math.floor(Math.log10(bruto)), f = bruto / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
   const escalas = campos.map(c => {
-    const vals = h.map(r => Number(r[c]) || 0);
+    const raw = h.map(r => Number(r[c]) || 0);
+    const vals = ganado ? raw.map(v => v - raw[0]) : raw;
     let min = Math.min(...vals), max = Math.max(...vals);
-    if (min === max) { min = Math.max(0, min - 1); max = max + 1; }
-    return { c, vals, min, max, y: v => ARR + 14 + (1 - (v - min) / (max - min)) * (altoUtil - 28) };
+    if (min === max) { if (ganado && min === 0) max = 1; else { min = Math.max(ganado ? -Infinity : 0, min - 1); max = max + 1; } }
+    const st = pasoEje((max - min) / 4);
+    min = Math.floor(min / st) * st; max = Math.ceil(max / st) * st;
+    const marcas = []; for (let v = min; v <= max + 1e-9; v += st) marcas.push(v);
+    return { c, raw, vals, min, max, marcas, y: v => ARR + 14 + (1 - (v - min) / (max - min)) * (altoUtil - 28) };
   });
-  const guias = [0, .25, .5, .75, 1].map(t => {
-    const yy = ARR + t * altoUtil;
-    return `<line x1="${IZQ}" x2="${W - DER}" y1="${yy}" y2="${yy}" stroke="#f0f0f3"/>` +
-      escalas.slice(0, 2).map((e, k) => `<text x="${k ? W - DER + 6 : IZQ - 6}" y="${yy + 4}" font-size="10" fill="${colores[e.c]}" text-anchor="${k ? 'start' : 'end'}" opacity=".8">${num(Math.round(e.max - (t * altoUtil - 14) / (altoUtil - 28) * (e.max - e.min)))}</text>`).join('');
-  }).join('');
+  const guias = escalas.slice(0, 2).map((e, k) => e.marcas.map(v => {
+    const yy = e.y(v);
+    return (k ? '' : `<line x1="${IZQ}" x2="${W - DER}" y1="${yy}" y2="${yy}" stroke="${ganado && v === 0 ? '#e5e7eb' : '#f0f0f3'}"/>`) +
+      `<text x="${k ? W - DER + 6 : IZQ - 6}" y="${yy + 4}" font-size="10" fill="${colores[e.c]}" text-anchor="${k ? 'start' : 'end'}" opacity=".8">${fmt(v)}</text>`;
+  }).join('')).join('');
   const series = escalas.map((e, k) => {
     const col = colores[e.c], pts = e.vals.map((v, i) => [x(i), e.y(v)]);
     const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
@@ -798,7 +813,7 @@ function grafico(campos) {
       if (porHoras && i === 0 && h[0].base && n > 1 && x(1) - x(0) < 40) return ''; // no tapar el valor de la primera hora
       const yo = p[1], otro = escalas.length > 1 ? escalas[1 - Math.min(k, 1)] : null, yOtro = otro && otro !== e ? otro.y(otro.vals[i]) : -1e9;
       const abajo = yo > yOtro || (yo === yOtro && k === 1), dy = abajo ? 17 : -10, anc = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
-      return `<text x="${p[0]}" y="${p[1] + dy}" font-size="11" font-weight="700" fill="${col}" text-anchor="${anc}" paint-order="stroke" stroke="#fff" stroke-width="3">${num(e.vals[i])}</text>`;
+      return `<text x="${p[0]}" y="${p[1] + dy}" font-size="11" font-weight="700" fill="${col}" text-anchor="${anc}" paint-order="stroke" stroke="#fff" stroke-width="3">${fmt(e.vals[i])}</text>`;
     }).join('');
     return `<path d="${d} L ${pts.at(-1)[0]} ${H - ABA} L ${IZQ} ${H - ABA} Z" fill="${col}" opacity=".07"/>
       ${h[0].aprox && pts.length > 1 ? `<path d="M${pts[0][0]} ${pts[0][1]} L${pts[1][0]} ${pts[1][1]}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 5" opacity=".7"/><path d="${d.replace(/^M[^L]*L/, "M")}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>` : `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>`}
@@ -815,13 +830,14 @@ function grafico(campos) {
   // Franjas invisibles por día: al pasar el mouse muestran todos los valores y el cambio vs. el día anterior
   const zonas = h.map((r, i) => {
     const ancho = porHoras ? anchoUtil / 24 : anchoUtil / (n - 1), x0 = Math.max(IZQ, x(i) - ancho / 2);
-    const det = escalas.map(e => { const dlt = i ? e.vals[i] - e.vals[i - 1] : 0; return `${nombre(e.c)}: ${num(e.vals[i])}${i ? ` (${dlt >= 0 ? '+' : ''}${num(dlt)})` : ''}`; }).join('\n');
+    const det = escalas.map(e => { const dlt = i ? e.raw[i] - e.raw[i - 1] : 0; return `${nombre(e.c)}: ${num(e.raw[i])}${ganado && i ? ` · ${fmt(e.vals[i])} en el periodo` : ''}${i ? ` (${dlt >= 0 ? '+' : ''}${num(dlt)})` : ''}`; }).join('\n');
     return `<rect class="g-zona" x="${x0}" y="${ARR - 10}" width="${Math.min(ancho, W - DER - x0)}" height="${altoUtil + 10}"><title>${etq(r)}\n${det}</title></rect>`;
   }).join('');
-  const leyenda = escalas.map((e, k) => `<circle cx="${IZQ + 4 + k * 190}" cy="14" r="4" fill="${colores[e.c]}"/><text x="${IZQ + 13 + k * 190}" y="18" font-size="11.5" font-weight="700" fill="#111827">${nombre(e.c)} ${num(e.vals.at(-1))}${k < 2 ? ` <tspan font-weight="500" fill="#9ca3af">(eje ${k ? 'der.' : 'izq.'})</tspan>` : ''}</text>`).join('');
+  const sepL = ganado ? 290 : 190;
+  const leyenda = escalas.map((e, k) => `<circle cx="${IZQ + 4 + k * sepL}" cy="14" r="4" fill="${colores[e.c]}"/><text x="${IZQ + 13 + k * sepL}" y="18" font-size="11.5" font-weight="700" fill="#111827">${nombre(e.c)} ${ganado ? `${fmt(e.vals.at(-1))} <tspan font-weight="500" fill="#6b7280">(total ${num(e.raw.at(-1))})</tspan>` : num(e.vals.at(-1))}${k < 2 ? ` <tspan font-weight="500" fill="#9ca3af">(eje ${k ? 'der.' : 'izq.'})</tspan>` : ''}</text>`).join('');
   const resumen = escalas.map(e => {
-    const a = e.vals[0], z = e.vals.at(-1), dlt = z - a, dias = Math.max(1, n - 1);
-    const mejor = e.vals.slice(1).map((v, i) => [h[i].aprox ? -Infinity : v - e.vals[i], etq(h[i + 1])]).sort((p, q) => q[0] - p[0])[0];
+    const a = e.raw[0], z = e.raw.at(-1), dlt = z - a, dias = Math.max(1, n - 1);
+    const mejor = e.raw.slice(1).map((v, i) => [h[i].aprox ? -Infinity : v - e.raw[i], etq(h[i + 1])]).sort((p, q) => q[0] - p[0])[0];
     return `<div class="g-res" style="--c:${colores[e.c]}"><b>${nombre(e.c)}</b>
       <span>Inicio <strong>${num(a)}</strong></span><span>Actual <strong>${num(z)}</strong></span>
       <span>Cambio <strong class="${dlt > 0 ? 'up' : dlt < 0 ? 'down' : ''}">${dlt > 0 ? '+' : ''}${num(dlt)}${a ? ` (${dlt >= 0 ? '+' : ''}${(dlt / a * 100).toFixed(1)} %)` : ''}</strong></span>
@@ -850,7 +866,7 @@ function vCrecimiento() {
       ${kpi('Likes ganados', (crec('likes') >= 0 ? '+' : '') + num(crec('likes')), `<div class="delta eq">en el periodo elegido</div>`, 'i-heart', '#e11d48')}
       ${kpi('Ratio likes / seguidor', m.ult.seguidores ? (m.ult.likes / m.ult.seguidores).toFixed(1) : '—', `<div class="delta eq">likes totales por seguidor</div>`, 'i-zap', '#7c3aed')}
     </section>
-    <section class="card panel" style="margin-bottom:16px"><div class="sec-title">Evolución ${selectorRango()}</div>${grafico(['seguidores', 'likes'])}</section>
+    <section class="card panel" style="margin-bottom:16px"><div class="sec-title">Evolución ${selectorRango()} ${selectorVista()}</div>${grafico(['seguidores', 'likes'])}</section>
     ${typeof historialPublicaciones === "function" ? historialPublicaciones() : ""}
     <section class="card panel"><div class="sec-title">Registro diario <small>${h.length} día(s) guardados</small></div>
       ${h.length ? `<div class="scroll"><table><thead><tr><th>Fecha</th><th>Seguidores</th><th>Δ</th><th>Likes</th><th>Δ</th><th>Videos</th><th>Δ</th><th>Seguidos</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="vacio">Sin registros todavía.</p>'}
@@ -962,10 +978,11 @@ function enlazar() {
   $('btn-reconectar')?.addEventListener('click', e => conectar(e.currentTarget));
   $('btn-desconectar')?.addEventListener('click', e => desconectar(e.currentTarget.dataset.id));
   document.querySelectorAll('#rango button').forEach(b => b.onclick = () => {
-    const d = b.dataset.d; estado.rango = isNaN(+d) ? d : +d;
+    const d = b.dataset.d; estado.rango = isNaN(+d) ? d : +d; estado.vistaCrec = null;
     if (d === 'dia' && !estado.dia) estado.dia = new Date(Date.now() - 29 * 36e5).toISOString().slice(0, 10); // ayer (Lima)
     pintar();
   });
+  document.querySelectorAll('#vista-crec button').forEach(b => b.onclick = () => { estado.vistaCrec = b.dataset.v; pintar(); });
   const rd = $('rango-dia');
   if (rd) rd.onchange = () => { if (rd.value) { estado.dia = rd.value; rd.blur(); pintar(); } };
   document.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { estado.orden = th.dataset.k; pintar(); });
@@ -985,7 +1002,7 @@ document.addEventListener('visibilitychange', () => {
 <script src="estrategia.js?v=8"></script>
 <script src="salud.js?v=2"></script>
 <script src="pro.js?v=4"></script>
-<script src="horas.js?v=17"></script>
+<script src="horas.js?v=18"></script>
 <script src="sitios.js?v=3"></script>
 <script src="sitios2.js?v=3"></script>
 <script src="detalle.js?v=2"></script>
