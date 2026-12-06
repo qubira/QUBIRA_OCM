@@ -45,19 +45,26 @@
   const ic = (n, s = 15) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[n]}</svg>`;
 
   // Gestión compartida de la actividad (asistencia, cierre, reprogramación por consenso)
-  (function cargarGestion() {
-    if (window.qbAgenda || document.getElementById('qag-js')) return;
-    const sc = document.createElement('script'); sc.id = 'qag-js'; sc.src = API + '/api/public/agenda-gestion.js?v=2'; sc.setAttribute('data-token', 'ocm_token');
-    sc.onload = () => { if (st.el && document.body.contains(st.el)) cargar(); };
-    document.head.appendChild(sc);
-  })();
+  let cargandoGestion = null;
+  function cargarGestion() {
+    if (window.qbAgenda) return Promise.resolve(window.qbAgenda);
+    if (cargandoGestion) return cargandoGestion;
+    cargandoGestion = new Promise((ok, mal) => {
+      const sc = document.createElement('script'); sc.src = API + '/api/public/agenda-gestion.js?v=3'; sc.setAttribute('data-token', 'ocm_token');
+      sc.onload = () => window.qbAgenda ? ok(window.qbAgenda) : mal(new Error('sin componente'));
+      sc.onerror = () => { sc.remove(); mal(new Error('No se pudo cargar')); };
+      document.head.appendChild(sc);
+    }).catch(e => { cargandoGestion = null; throw e; });
+    return cargandoGestion;
+  }
+  cargarGestion().then(() => { if (st.el && document.body.contains(st.el)) cargar(); }).catch(() => {});
   const yoId = () => String(usuario().id || '');
   const soyParte = m => (m.participants || []).some(p => p.participant_type === 'internal' && String(p.user_id) === yoId());
   const internos = m => (m.participants || []).filter(p => p.participant_type === 'internal');
   function gestionar(id) {
-    if (!window.qbAgenda) return aviso('Cargando la gestión de actividades, intenta en un momento', true);
     cerrar();
-    window.qbAgenda.abrir(id, { onCambio: cargar });
+    cargarGestion().then(qa => qa.abrir(id, { onCambio: cargar }))
+      .catch(() => aviso('No se pudo abrir la gestión de la actividad. Revisa tu conexión y vuelve a intentar.', true));
   }
 
   async function pedir(ruta, op = {}) {
@@ -199,6 +206,7 @@
 
   function modalidad(m) {
     const v = m.modality === 'virtual'; const l = v ? 'Virtual' : 'Presencial';
+    if (m.location_oculto) return `<span class="qc-bd warn" title="${v ? 'El link' : 'La dirección'} se muestra cuando confirmes tu asistencia">${ic('candado', 11)} ${l} · confirma para ver ${v ? 'el link' : 'la dirección'}</span>`;
     if (!m.location) return `<span class="qc-bd">${ic(v ? 'video' : 'pin', 12)} ${l}</span>`;
     const href = v ? (/^https?:\/\//i.test(m.location) ? m.location : 'https://' + m.location) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.location);
     return `<a class="qc-bd" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(l + ' · ' + m.location)}">${ic(v ? 'video' : 'pin', 12)} ${l}</a>`;
@@ -349,6 +357,9 @@
     st.ext = ed ? (ed.participants || []).filter(p => p.participant_type === 'external').map(p => ({ name: p.external_name, kind: p.external_kind })) : [];
     modal(ed ? 'Editar reunión' : 'Nueva reunión', ed ? ed.title : 'Programar reunión de OCM', cuerpoForm(ed), true);
     enlazarForm();
+    if (ed && ed.location_oculto) {
+      const lug = document.getElementById('qc-lug'); lug.disabled = true; lug.value = ''; lug.placeholder = 'Oculto hasta que confirmes tu asistencia (se conserva al guardar)';
+    }
     if (ed && (internos(ed).length >= 2 || ed.resultado)) {
       ['qc-fecha', 'qc-ini', 'qc-fin'].forEach(i => { const x = document.getElementById(i); if (x) x.disabled = true; });
       const g = document.getElementById('qc-fecha').closest('.g');
@@ -412,7 +423,7 @@
     if (d.end_time <= d.start_time) return aviso('La hora de fin debe ser posterior a la de inicio', true);
     if (!st.sel.length && !st.ext.length) return aviso('Selecciona al menos un participante', true);
     const ed = st.editando ? st.reuniones.find(m => m.id === st.editando) : null;
-    const payload = { ...d, area: ed?.area || PROPIA, image_url: st.img !== null ? (st.img || null) : (ed?.image_url || null), participants: st.sel.map(p => ({ user_id: p.user_id })), external_participants: st.ext };
+    const payload = { ...d, ...(ed?.location_oculto ? { location_oculto: true } : {}), area: ed?.area || PROPIA, image_url: st.img !== null ? (st.img || null) : (ed?.image_url || null), participants: st.sel.map(p => ({ user_id: p.user_id })), external_participants: st.ext };
     const g = document.getElementById('qc-guardar'); if (g) g.disabled = true;
     try {
       if (st.editando) { await pedir('/api/calendar/meetings/' + st.editando, { method: 'PUT', body: JSON.stringify(payload) }); aviso('Reunión actualizada'); }
@@ -442,7 +453,7 @@
       <p><b>Horario:</b> ${m.start_time.slice(0, 5)} — ${m.end_time.slice(0, 5)}</p>
       ${m.meeting_type ? `<p><b>Tipo:</b> ${esc(m.meeting_type)}</p>` : ''}
       <p>${modalidad(m)} <span class="qc-bd ${m.status === 'cancelled' ? 'no' : 'ok'}">${ESTADOS[m.status] || 'Programada'}</span></p>
-      ${m.location ? `<p><b>${m.modality === 'virtual' ? 'Link' : 'Dirección'}:</b> ${esc(m.location)}</p>` : ''}
+      ${m.location ? `<p><b>${m.modality === 'virtual' ? 'Link' : 'Dirección'}:</b> ${esc(m.location)}</p>` : m.location_oculto ? `<p style="color:#b45309">${ic('candado', 12)} ${m.modality === 'virtual' ? 'El link' : 'La dirección'} se muestra cuando confirmes tu asistencia (botón Gestionar).</p>` : ''}
       ${m.motivo ? `<p><b>Motivo:</b> ${esc(m.motivo)}</p>` : ''}
       ${m.description ? `<p><b>Descripción:</b></p><p style="white-space:pre-wrap">${esc(m.description)}</p>` : ''}
       <p><b>Participantes:</b></p><ul>${ps || '<li>Sin participantes</li>'}</ul>
