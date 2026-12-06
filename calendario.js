@@ -148,6 +148,20 @@
   .qc-conf{border-radius:9px;padding:12px;font-size:13px;margin-top:4px} .qc-conf.duro{background:#fef2f2;border:1px solid #fecaca;color:var(--err)} .qc-conf.suave{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
   .qc-conf ul{margin:6px 0 0 18px}
   .qc-det p{margin-bottom:8px;font-size:13.5px} .qc-det ul{margin:4px 0 0 18px}
+  .qc-hoy-btn{position:fixed;right:calc(70px + env(safe-area-inset-right,0px));bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:9998;width:46px;height:46px;display:grid;place-items:center;border:0;border-radius:50%;background:#ac155b;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+  .qc-hoy-btn:hover,.qc-hoy-btn[aria-expanded="true"]{background:#881047}
+  .qc-hoy-btn:focus-visible,.qc-hoy button:focus-visible,.qc-hoy summary:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+  .qc-hoy{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(114px + env(safe-area-inset-bottom,0px));z-index:9999;width:min(420px,calc(100vw - 32px));max-height:min(68dvh,550px);display:flex;flex-direction:column;border:1px solid var(--border);border-radius:16px;background:#fff;color:var(--text);box-shadow:0 12px 32px rgba(15,23,42,.22)}
+  .qc-hoy[hidden]{display:none}
+  .qc-hoy-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .qc-hoy-cab h2{font-size:16px;margin:0}.qc-hoy-cab time{display:block;font-size:12px;color:var(--muted)}
+  .qc-hoy-cerrar{display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text)}
+  .qc-hoy-lista{overflow:auto;overscroll-behavior-y:contain;padding:12px}
+  .qc-hoy-actividad{padding:10px 12px;border:1px solid var(--border);border-radius:10px;overflow-wrap:anywhere}
+  .qc-hoy-actividad+.qc-hoy-actividad{margin-top:8px}
+  .qc-hoy-actividad summary{cursor:pointer;color:var(--text);font-weight:700}.qc-hoy-actividad summary time{color:#a51259;font-size:12px;font-variant-numeric:tabular-nums}
+  .qc-hoy-estado{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+  .qc-hoy .qc-det{margin-top:10px;border-top:1px solid var(--border);padding-top:10px}
   @media (max-width:640px){.qc-form .f3,.qc-form .f2{grid-template-columns:1fr}}`;
 
   const st = { modo: 'mine', f: { area: PROPIA, participante: '', tipo: '', desde: hoyIso(), hasta: '', estado: '' }, reuniones: [], sem: 0, editando: null, sel: [], ext: [], conf: [], dir: [], img: null, chk: 0, el: null };
@@ -494,6 +508,92 @@
       <p style="color:var(--muted);margin-top:10px">Programada por ${esc(m.created_by_name || '—')}</p>
       ${soyParte(m) ? `<button type="button" class="btn btn-primary" style="margin-top:10px" onclick="window.ocmCalendario.gestionar('${esc(m.id)}')">${ic('check', 14)} Gestionar asistencia / cierre / postergación</button>` : ''}</div>`, false);
   }
+
+  function actividadHoy(m) {
+    const horario = esc(m.start_time.slice(0, 5) + '–' + m.end_time.slice(0, 5));
+    if (m.visibility === 'busy_only') return `<div class="qc-hoy-actividad">${horario} · Ocupado</div>`;
+    const participantes = (m.participants || []).map(p => `<li>${persona(p)}</li>`).join('');
+    const notas = [m.motivo, m.description].filter(Boolean).map(nota => `<p style="white-space:pre-wrap">${esc(nota)}</p>`).join('');
+    return `<details class="qc-hoy-actividad">
+      <summary><time>${horario}</time> · ${esc(m.title)}</summary>
+      <div class="qc-hoy-estado">${estadoBadges(m)}</div>
+      <div class="qc-det">
+        <p>${esc(etiquetaArea(m.area))}${m.meeting_type ? ' · ' + esc(m.meeting_type) : ''}</p>
+        <p>${modalidad(m)}${m.location && !m.location_oculto ? ' · ' + esc(m.location) : ''}</p>
+        ${notas}
+        ${participantes ? `<p><strong>Participantes</strong></p><ul>${participantes}</ul>` : ''}
+        ${soyParte(m) ? `<button type="button" class="btn btn-primary" data-qc-hoy-gestionar="${esc(m.id)}">Gestionar actividad</button>` : ''}
+      </div>
+    </details>`;
+  }
+
+  function montarAgendaHoy() {
+    if (!tok()) return;
+    montarCss();
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'qc-hoy-btn';
+    boton.title = 'Agenda de hoy';
+    boton.setAttribute('aria-label', boton.title);
+    boton.setAttribute('aria-controls', 'qc-agenda-hoy');
+    boton.setAttribute('aria-expanded', 'false');
+    boton.innerHTML = ic('cal', 22);
+    const panel = document.createElement('section');
+    panel.id = 'qc-agenda-hoy';
+    panel.className = 'qc-hoy';
+    panel.hidden = true;
+    panel.setAttribute('aria-labelledby', 'qc-agenda-hoy-titulo');
+    panel.innerHTML = `<div class="qc-hoy-cab"><div><h2 id="qc-agenda-hoy-titulo">Agenda de hoy</h2><time></time></div><button type="button" class="qc-hoy-cerrar" aria-label="Cerrar agenda de hoy">${ic('x')}</button></div><div class="qc-hoy-lista"></div>`;
+    const cerrarBtn = panel.querySelector('button');
+    const fecha = panel.querySelector('time');
+    const lista = panel.querySelector('.qc-hoy-lista');
+    let consulta = 0;
+
+    function cerrar(devolverFoco) {
+      panel.hidden = true;
+      boton.setAttribute('aria-expanded', 'false');
+      if (devolverFoco) boton.focus();
+    }
+
+    async function cargarHoy() {
+      const actual = ++consulta;
+      const hoy = new Date();
+      const partes = new Intl.DateTimeFormat('en', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(hoy);
+      const iso = ['year', 'month', 'day'].map(tipo => partes.find(p => p.type === tipo).value).join('-');
+      fecha.dateTime = iso;
+      fecha.textContent = hoy.toLocaleDateString('es-PE', { timeZone: 'America/Lima', dateStyle: 'full' });
+      lista.innerHTML = '<p role="status">Cargando actividades…</p>';
+      try {
+        const p = new URLSearchParams({ mine: 'true', date_from: iso, date_to: iso });
+        const actividades = await pedir('/api/calendar/meetings?' + p);
+        if (panel.hidden || actual !== consulta) return;
+        lista.innerHTML = actividades.length ? actividades.map(actividadHoy).join('') : '<p role="status">No tienes actividades agendadas para hoy.</p>';
+      } catch (error) {
+        if (!panel.hidden && actual === consulta) lista.innerHTML = `<p role="alert">${esc(error.message)}</p><button type="button" class="btn" data-qc-reintentar>Reintentar</button>`;
+      }
+    }
+
+    boton.addEventListener('click', () => {
+      if (!panel.hidden) return cerrar(true);
+      panel.hidden = false;
+      boton.setAttribute('aria-expanded', 'true');
+      cerrarBtn.focus();
+      cargarHoy();
+    });
+    cerrarBtn.addEventListener('click', () => cerrar(true));
+    lista.addEventListener('click', e => {
+      if (e.target.closest('[data-qc-reintentar]')) cargarHoy();
+      const accion = e.target.closest('[data-qc-hoy-gestionar]');
+      if (accion) { cerrar(true); gestionar(accion.dataset.qcHoyGestionar); }
+    });
+    document.addEventListener('click', e => {
+      if (!panel.hidden && !panel.contains(e.target) && !boton.contains(e.target)) cerrar(false);
+    });
+    document.addEventListener('keydown', e => { if (!panel.hidden && e.key === 'Escape') cerrar(true); });
+    document.body.append(boton, panel);
+  }
+
+  document.addEventListener('DOMContentLoaded', montarAgendaHoy);
 
   window.ocmCalendario = {
     render(el) {
