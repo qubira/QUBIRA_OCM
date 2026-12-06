@@ -106,6 +106,13 @@ function seccionesSitio(d) {
 // Descarga CSV: últimas visitas y páginas del periodo
 document.addEventListener('click', e => {
   if (!e.target.closest('#st-csv') || !sit.datos) return;
+  // Descargar pide 2FA y queda en la auditoría (doc-seguro.js, ISO 27001)
+  if (!e.__qbVerificado) {
+    if (!window.QubiraDoc) { alert('No se pudo cargar la verificación en dos pasos. Recarga la página.'); return; }
+    window.QubiraDoc.exigir('descargar', { titulo: 'Estadísticas de sitios web' })
+      .then(ok => { if (!ok) return; const ev = new MouseEvent('click', { bubbles: true }); ev.__qbVerificado = true; e.target.dispatchEvent(ev); });
+    return;
+  }
   const d = sit.datos, c = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const filas = [['Últimas visitas'], ['Hora', 'Sitio', 'Entrada', 'Salida', 'Páginas', 'Segundos', 'Clics', 'Origen', 'País', 'Dispositivo', 'Navegador'],
     ...(d.recientes || []).map(x => [x.hora, d.sitios?.[x.sitio]?.nombre || x.sitio, x.entrada, x.salida, x.paginas, x.seg, x.clics, x.origen, x.pais, x.dispositivo, x.navegador]),

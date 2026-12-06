@@ -246,7 +246,12 @@ function abrirVideo(id) {
 }
 
 // Exportar los videos con sus métricas a CSV (se abre en Excel)
+// Descargar pide 2FA y queda en la auditoría (doc-seguro.js, ISO 27001)
 function exportarCsv() {
+  if (!window.QubiraDoc) { alert('No se pudo cargar la verificación en dos pasos. Recarga la página.'); return; }
+  window.QubiraDoc.exigir('descargar', { titulo: 'Métricas de TikTok' }).then(ok => { if (ok) exportarCsvVerificado(); });
+}
+function exportarCsvVerificado() {
   const pts = puntajes();
   const filas = [['Título', 'Publicado', 'Duración (s)', 'Vistas', 'Me gusta', 'Comentarios', 'Compartidos', 'Interacción %', 'Vistas por día', 'Puntaje', 'Categoría', 'Enlace']];
   estado.datos.videos.forEach(v => filas.push([v.titulo || '', v.publicado_en ? new Date(v.publicado_en).toLocaleString('es-PE') : '', v.duracion || '', v.vistas, v.likes, v.comentarios, v.compartidos,

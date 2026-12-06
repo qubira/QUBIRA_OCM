@@ -513,7 +513,7 @@ $('menu-toggle').onclick = () => document.body.classList.toggle('menu-abierto');
 $('overlay').onclick = () => document.body.classList.remove('menu-abierto');
 $('btn-sync').onclick = () => sincronizar(false);
 $('btn-csv').onclick = () => exportarCsv();
-$('btn-print').onclick = () => window.print();
+$('btn-print').onclick = () => window.QubiraDoc ? window.QubiraDoc.imprimir({ titulo: 'Reporte de TikTok' }) : alert('No se pudo cargar la verificación en dos pasos. Recarga la página.');
 document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => { location.hash = b.dataset.view; });
 
 // Menú lateral contraído (solo íconos); se recuerda la preferencia
@@ -981,13 +981,13 @@ document.addEventListener('visibilitychange', () => {
   else api('/tiktok/resumen?dias=365').then(d => { estado.datos = d; repintarSeguro(); }).catch(() => {});
 });
 </script>
-<script src="analisis.js?v=5"></script>
+<script src="analisis.js?v=6"></script>
 <script src="estrategia.js?v=8"></script>
 <script src="salud.js?v=2"></script>
 <script src="pro.js?v=4"></script>
 <script src="horas.js?v=17"></script>
 <script src="sitios.js?v=3"></script>
-<script src="sitios2.js?v=2"></script>
+<script src="sitios2.js?v=3"></script>
 <script src="detalle.js?v=2"></script>
 <script src="rendimiento.js?v=3"></script>
 <script src="influye.js?v=2"></script>
@@ -997,6 +997,7 @@ document.addEventListener('visibilitychange', () => {
 <!-- Estado del servidor QUBIRA (tiempo encendido y horas de Render) -->
 <script src="https://api-qubira.onrender.com/api/public/estado.js" defer></script>
 <script src="https://api-qubira.onrender.com/api/public/sesion-red.js" data-token="ocm_token" defer></script>
+<script src="https://api-qubira.onrender.com/api/public/doc-seguro.js" data-token="ocm_token" data-modulo="OCM" defer></script>
 <script src="https://api-qubira.onrender.com/api/public/bandeja.js?v=20261203m" defer></script>
 
 <script src="./pie-modulo.js?v=1" data-token="ocm_token" defer></script>
