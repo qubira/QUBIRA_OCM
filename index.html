@@ -509,7 +509,13 @@ const nombre = [usuario.nombre, usuario.apellidos].filter(Boolean).join(' ') || 
 $('u-nombre').textContent = nombre;
 $('u-avatar').textContent = nombre.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
 $('btn-modulos').href = MODULOS;
-$('btn-salir').onclick = () => { localStorage.removeItem('ocm_token'); localStorage.removeItem('ocm_user'); location.href = LOGIN; };
+$('btn-salir').onclick = async () => {
+  try { await fetch(API + '/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }); }
+  catch (_) { /* cerrar también la sesión local */ }
+  localStorage.removeItem('ocm_token');
+  localStorage.removeItem('ocm_user');
+  location.href = LOGIN;
+};
 $('menu-toggle').onclick = () => document.body.classList.toggle('menu-abierto');
 $('overlay').onclick = () => document.body.classList.remove('menu-abierto');
 $('btn-sync').onclick = () => sincronizar(false);
