@@ -41,6 +41,55 @@ const cliIni = c => esc(((c.nombre || c.usuario || '?').replace(/[^\p{L}\p{N} ]/
 const cliVideos = () => (estado.datos?.videos || []).map(v => ({ id: String(v.video_id), titulo: v.titulo || v.descripcion || 'Video sin título', enlace: v.enlace }));
 const cliVideo = id => cliVideos().find(v => v.id === String(id));
 
+// ─── Comentarios nuevos según el contador de TikTok ─────────────────────────
+// TikTok (acceso actual) solo entrega cuántos comentarios tiene cada video, no
+// quién los escribió. Se avisa cuando el número sube para revisar el video y
+// registrar a la persona. La base de cada video se guarda en este navegador.
+const CLI_BASE = 'ocm_cl_base_coment';
+const cliBase = () => { try { return JSON.parse(localStorage.getItem(CLI_BASE)) || {}; } catch (_) { return {}; } };
+const cliGuardarBase = b => { try { localStorage.setItem(CLI_BASE, JSON.stringify(b)); } catch (_) {} };
+function cliComentNuevos() {
+  const vids = estado.datos?.videos || [], diario = estado.datos?.diario || [], base = cliBase();
+  const hace7 = new Date(Date.now() - 5 * 36e5 - 7 * 864e5).toISOString().slice(0, 10);
+  const out = [];
+  for (const v of vids) {
+    const id = String(v.video_id), actual = +v.comentarios || 0;
+    let b = base[id];
+    if (b == null) { // primera vez: lo que llegó en los últimos 7 días
+      const previo = diario.filter(d => String(d.video_id) === id && d.fecha <= hace7).sort((a, c) => a.fecha.localeCompare(c.fecha)).at(-1);
+      const publicadoReciente = v.publicado_en && new Date(v.publicado_en) > new Date(hace7);
+      b = previo ? +previo.comentarios || 0 : publicadoReciente ? 0 : actual;
+    }
+    if (actual > b) out.push({ id, titulo: v.titulo || 'Video sin título', enlace: v.enlace, portada: v.portada, nuevos: actual - b, total: actual });
+  }
+  return out.sort((a, c) => c.nuevos - a.nuevos);
+}
+function cliRevisado(id, cuantos) {
+  const b = cliBase(), v = (estado.datos?.videos || []).find(x => String(x.video_id) === String(id));
+  if (!v) return;
+  const actual = +v.comentarios || 0;
+  const pend = cliComentNuevos().find(x => x.id === String(id));
+  b[id] = cuantos && pend ? actual - pend.nuevos + cuantos : actual;
+  cliGuardarBase(b);
+}
+function vClientesAviso() {
+  const lista = cliComentNuevos();
+  if (!lista.length) return '';
+  const total = lista.reduce((a, x) => a + x.nuevos, 0);
+  return `<section class="card panel cl-nuevos">
+    <div class="sec-title"><span>🔔 ${num(total)} comentario(s) nuevo(s) en tus videos</span><small>TikTok solo informa cuántos llegaron, no quién los escribió</small></div>
+    <p class="sub" style="margin:-4px 0 10px">Abre el video, mira quién comentó y regístralo. Si fue un comentario o respuesta de la propia cuenta de QUBIRA, pulsa «Ya revisé».</p>
+    ${lista.map(x => `<div class="cl-nv">
+      ${x.portada ? `<img src="${esc(x.portada)}" alt="" loading="lazy">` : '<span class="cl-nv-ph">🎬</span>'}
+      <div class="cl-nv-c"><b title="${esc(x.titulo)}">${esc(x.titulo)}</b><small>+${num(x.nuevos)} nuevo(s) · ${num(x.total)} en total</small></div>
+      <div class="cl-nv-acc">
+        ${x.enlace ? `<a class="btn btn-sec btn-mini" href="${esc(x.enlace)}" target="_blank" rel="noopener">Ver en TikTok</a>` : ''}
+        <button class="btn btn-primary btn-mini" data-cl-nv-reg="${esc(x.id)}">Registrar</button>
+        <button class="btn-mini" data-cl-nv-ok="${esc(x.id)}">Ya revisé</button>
+      </div></div>`).join('')}
+  </section>`;
+}
+
 // ─── Datos ──────────────────────────────────────────────────────────────────
 function cliClave() { return [cli.q, cli.filtro, cli.tipo, cli.estado].join('|'); }
 async function cargarClientes(forzar) {
@@ -74,11 +123,13 @@ function cliRepintar() {
 }
 // Contador del menú: cuántos mensajes o comentarios esperan respuesta
 function cliPill() {
-  const p = document.getElementById('n-clientes'), n = +(cli.datos?.resumen?.sin_responder || 0);
+  const p = document.getElementById('n-clientes'), n = +(cli.datos?.resumen?.sin_responder || 0) + cliComentNuevos().reduce((a, x) => a + x.nuevos, 0);
   if (!p) return;
-  p.hidden = !n; p.textContent = n; p.title = n ? `${n} sin responder` : '';
+  p.hidden = !n; p.textContent = n; p.title = n ? `${n} por atender (sin responder o comentarios nuevos)` : '';
   p.style.background = n ? '#dc2626' : ''; p.style.color = n ? '#fff' : '';
 }
+// El contador del menú se recalcula cuando TikTok trae números nuevos
+setInterval(() => { if (cli.datos) cliPill(); }, 20000);
 // Al abrir OCM se carga una vez para mostrar el contador del menú
 setTimeout(() => { if (!cli.datos) cargarClientes(); }, 1500);
 async function cargarFicha(id, silencioso) {
@@ -134,7 +185,7 @@ function vClientes() {
   }).join('') : `<p class="vacio">${cli.q || cli.filtro !== 'todos' || cli.tipo || cli.estado ? 'Nadie coincide con el filtro.' : 'Aún no hay contactos. Registra a la primera persona que te escribió o comentó.'}</p>`;
   const videos = (d.videos || []).length ? `<section class="card panel"><div class="sec-title">Videos donde más nos hablan <small>comentarios de otras personas</small></div>
     <div class="st-lista">${d.videos.map(v => `<div class="cl-vfila"><span class="tt" title="${esc(v.titulo || v.video_id)}">${esc(v.titulo || v.video_id)}</span><b>${num(v.comentarios)}</b><small>${num(v.personas)} persona(s)${v.sin_responder ? ` · <span style="color:var(--err)">${num(v.sin_responder)} sin responder</span>` : ''}</small></div>`).join('')}</div></section>` : '';
-  return `${aviso}${kpis}${barra}
+  return `${aviso}${vClientesAviso()}${kpis}${barra}
     <section class="cl-cols">
       <div class="card cl-lista"><div class="cl-lista-tit">${num(d.contactos.length)} contacto(s)</div>${lista}</div>
       <div class="cl-detalle" id="cl-detalle">${vClienteFicha()}</div>
@@ -193,7 +244,7 @@ function vClienteFicha() {
 }
 
 // ─── Formulario de registro (modal fuera de #app: el refresco no lo borra) ──
-function cliModal(contacto) {
+function cliModal(contacto, videoInicial) {
   cli.agregando = true;
   const videos = cliVideos();
   const m = document.createElement('div');
@@ -208,7 +259,7 @@ function cliModal(contacto) {
     </div>`}
     <label>¿Cómo nos habló? *</label>
     <div class="seg cl-form-tipo"><button type="button" data-t="comentario" class="on">💬 Comentó en un video</button><button type="button" data-t="mensaje">✉️ Mensaje directo</button></div>
-    <label class="cl-f-video">Video *<select class="input" name="video">${videos.length ? videos.map(v => `<option value="${esc(v.id)}">${esc(v.titulo.slice(0, 90))}</option>`).join('') : '<option value="">(No hay videos sincronizados)</option>'}</select></label>
+    <label class="cl-f-video">Video *<select class="input" name="video">${videos.length ? videos.map(v => `<option value="${esc(v.id)}"${videoInicial && v.id === String(videoInicial) ? ' selected' : ''}>${esc(v.titulo.slice(0, 90))}</option>`).join('') : '<option value="">(No hay videos sincronizados)</option>'}</select></label>
     <label>¿Qué dijo? *<textarea class="input" name="texto" rows="3" required maxlength="2000" placeholder="Copia aquí su comentario o mensaje"></textarea></label>
     <label>Fecha y hora (hora de Perú) *<input class="input" type="datetime-local" name="fecha" required value="${cliLocalAhora()}" max="${cliLocalAhora()}"></label>
     <label class="cl-check"><input type="checkbox" name="respondido"> Ya le respondimos</label>
@@ -250,6 +301,7 @@ function cliModal(contacto) {
         toast(r.existia ? 'Ese usuario ya estaba registrado: se agregó a su historial' : 'Contacto registrado');
         cli.sel = r.id; cli.ficha = null;
       }
+      if (tipo === 'comentario' && videoInicial && v.id === String(videoInicial)) cliRevisado(v.id, 1);
       cerrar(); cliRecargar();
     } catch (err) { toast(err.message, true); btn.disabled = false; }
   };
@@ -274,6 +326,8 @@ function enlazarClientes() {
   document.querySelectorAll('[data-clt]').forEach(b => b.onclick = () => { cli.tipo = b.dataset.clt; repintarSeguro(); });
   document.querySelectorAll('[data-cle]').forEach(b => b.onclick = () => { cli.estado = b.dataset.cle; repintarSeguro(); });
   document.getElementById('cl-nuevo')?.addEventListener('click', () => cliModal(null));
+  document.querySelectorAll('[data-cl-nv-reg]').forEach(b => b.onclick = () => cliModal(null, b.dataset.clNvReg));
+  document.querySelectorAll('[data-cl-nv-ok]').forEach(b => b.onclick = () => { cliRevisado(b.dataset.clNvOk); cliPill(); repintarSeguro(); });
   document.querySelectorAll('[data-cli]').forEach(b => b.onclick = () => {
     const id = +b.dataset.cli; if (cli.sel === id) return;
     cli.sel = id; cli.ficha = null; cli.respondiendo = null; repintarSeguro(); cargarFicha(id);
@@ -324,6 +378,12 @@ function enlazarClientes() {
 (function cliEstilos() {
   const st = document.createElement('style');
   st.textContent = `
+  .cl-nuevos { margin-bottom: 16px; border: 1px solid #fbcfe8; background: linear-gradient(180deg, #fff7fb, #fff); }
+  .cl-nv { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid #fce7f3; }
+  .cl-nv img, .cl-nv-ph { width: 40px; height: 54px; border-radius: 8px; object-fit: cover; flex: none; background: #f3f4f6; display: grid; place-items: center; }
+  .cl-nv-c { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .cl-nv-c b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cl-nv-c small { color: #be185d; font-weight: 700; font-size: 12px; }
+  .cl-nv-acc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 560px) { .cl-nv { flex-wrap: wrap; } .cl-nv-acc { width: 100%; } }
   .cl-aviso { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; } .cl-aviso .icon { flex: none; margin-top: 2px; }
   .cl-barra { margin-bottom: 16px; position: sticky; top: var(--topbar-h, 64px); z-index: 14; background: rgba(255,255,255,.97); backdrop-filter: blur(10px); }
   .cl-fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .cl-fila .input { min-width: 240px; }
