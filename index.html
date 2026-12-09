@@ -688,7 +688,10 @@ function pintar() {
   if (q.get('tiktok') === 'ok') html += `<div class="aviso ok">Cuenta de TikTok conectada.${q.get('msg') ? ' ' + esc(q.get('msg')) : ''}</div>`;
   if (['error', 'cancelado'].includes(q.get('tiktok'))) html += `<div class="aviso err">No se conectó TikTok: ${esc(q.get('msg') || 'operación cancelada')}</div>`;
   if (!cfg.configurado) html += `<div class="aviso warn">Faltan variables de TikTok en el servidor. Hasta configurarlas no se puede conectar la cuenta.</div>`;
-  if (datos.cuenta?.ultimo_error) html += `<div class="aviso err">Última sincronización con error: ${esc(datos.cuenta.ultimo_error)}</div>`;
+  if (datos.cuenta?.ultimo_error) {
+    const temporal = /temporal/i.test(datos.cuenta.ultimo_error); // 504, 429, sin conexión: lo resuelve el siguiente intento
+    html += `<div class="aviso ${temporal ? 'warn' : 'err'}">${temporal ? '⏳ TikTok no respondió en la última sincronización' : 'Última sincronización con error'}: ${esc(datos.cuenta.ultimo_error)}</div>`;
+  }
 
   // Pendientes no depende de TikTok: la dibuja la bandeja compartida de la API
   if (vista === 'pendientes') {
