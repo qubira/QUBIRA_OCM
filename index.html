@@ -464,6 +464,7 @@
     <button class="nav-item" data-view="informe"><svg class="icon"><use href="#i-msg"/></svg> Informe ejecutivo</button>
     <button class="nav-item" data-view="salud"><svg class="icon"><use href="#i-heart"/></svg> Salud de la cuenta</button>
     <div class="nav-label">Clientes</div>
+    <button class="nav-item" data-view="clientes"><svg class="icon"><use href="#i-msg"/></svg> Clientes TikTok <span class="pill" id="n-clientes" hidden>0</span></button>
     <button class="nav-item" data-view="sitios"><svg class="icon"><use href="#i-globe"/></svg> Sitios web</button>
     <div class="nav-label">Configuración</div>
     <button class="nav-item" data-view="conexion"><svg class="icon"><use href="#i-link"/></svg> Conexión</button>
@@ -511,6 +512,7 @@ const VISTAS = {
   comparador: ['Comparador', 'Hasta 3 videos lado a lado'],
   informe: ['Informe ejecutivo', 'Resultados del periodo, resumen redactado y metas'],
   laboratorio: ['Laboratorio', 'Curva de vida, despegues, seguidores por video, temas, proyección y calendario'],
+  clientes: ['Clientes TikTok', 'Quién nos escribe por mensaje o comenta en los videos, y si ya le respondimos'],
   sitios: ['Sitios web', 'Visitas, tiempo e interacción en las páginas de los clientes'],
   salud: ['Salud de la cuenta', 'Auditoría automática del perfil y del contenido'],
   conexion: ['Conexión', 'Cuenta vinculada, permisos y sincronización'],
@@ -705,7 +707,9 @@ function pintar() {
     else $('ocm-calendario').innerHTML = '<p class="muted">No se pudo cargar el calendario. Recarga la página.</p>';
     return;
   }
-  html += !datos.cuenta ? vistaConectar() : ({ resumen: vResumen, crecimiento: vCrecimiento, videos: vVideos, rendimiento: typeof vRendimientoDet === 'function' ? vRendimientoDet : vRendimiento, analisis: vAnalisis, tendencias: vTendencias, estrategia: vEstrategia, comparador: vComparador, informe: vInforme, laboratorio: vLaboratorio, sitios: vSitios, salud: vSalud, conexion: vConexion }[vista])();
+  // Clientes TikTok no depende de la conexión de métricas: se registra aunque no haya cuenta vinculada
+  if (vista === 'clientes') html += vClientes();
+  else html += !datos.cuenta ? vistaConectar() : ({ resumen: vResumen, crecimiento: vCrecimiento, videos: vVideos, rendimiento: typeof vRendimientoDet === 'function' ? vRendimientoDet : vRendimiento, analisis: vAnalisis, tendencias: vTendencias, estrategia: vEstrategia, comparador: vComparador, informe: vInforme, laboratorio: vLaboratorio, sitios: vSitios, salud: vSalud, conexion: vConexion }[vista])();
   $('app').innerHTML = html;
   enlazar();
 }
@@ -996,7 +1000,7 @@ function vConexion() {
       <div class="card panel" style="grid-column:1/-1"><div class="sec-title">Videos fuera de las métricas</div>${typeof vExcluidos === 'function' ? vExcluidos() : ''}</div>
       <div class="card panel"><div class="sec-title">Qué puede hacer OCM</div>
         <div class="insight"><span class="e">✅</span><div><b>Disponible</b><p>Seguidores, seguidos, likes, videos, métricas por video e histórico diario.</p></div></div>
-        <div class="insight"><span class="e">💬</span><div><b>Comentarios y demografía</b><p>Requieren la Business API con correo corporativo.</p></div></div>
+        <div class="insight"><span class="e">💬</span><div><b>Comentarios, mensajes y demografía</b><p>Requieren que TikTok apruebe la app de QUBIRA en TikTok API for Business. Mientras tanto, los contactos se registran a mano en «Clientes TikTok». El contador de comentarios actual incluye las respuestas de la propia cuenta: TikTok no las separa con este acceso.</p></div></div>
         <div class="insight"><span class="e">🔐</span><div><b>Seguridad</b><p>Los tokens se guardan cifrados (AES-256) y el Client Secret solo lo usa el servidor.</p></div></div>
       </div>
     </section>`;
@@ -1007,6 +1011,7 @@ function enlazar() {
   if (typeof enlazarComparador === 'function') enlazarComparador();
   if (typeof enlazarLaboratorio === 'function') enlazarLaboratorio();
   if (typeof enlazarSitios === 'function') enlazarSitios();
+  if (typeof enlazarClientes === 'function') enlazarClientes();
   $('btn-conectar')?.addEventListener('click', e => conectar(e.currentTarget));
   $('btn-reconectar')?.addEventListener('click', e => conectar(e.currentTarget));
   $('btn-desconectar')?.addEventListener('click', e => desconectar(e.currentTarget.dataset.id));
@@ -1038,6 +1043,7 @@ document.addEventListener('visibilitychange', () => {
 <script src="horas.js?v=18"></script>
 <script src="sitios.js?v=5"></script>
 <script src="sitios2.js?v=3"></script>
+<script src="clientes.js?v=1"></script>
 <script src="detalle.js?v=2"></script>
 <script src="rendimiento.js?v=3"></script>
 <script src="influye.js?v=2"></script>
