@@ -747,9 +747,35 @@ function perfil() {
   </section>`;
 }
 
+/* Top 5 según el periodo elegido (Hoy, Día, 7/30/90 días, Año): vistas GANADAS en ese
+   periodo. La serie diaria guarda acumulados, así que ganado = valor al final − valor antes. */
+function topPeriodo() {
+  const V = estado.datos.videos, diario = estado.datos.diario || [];
+  const porVideo = {};
+  for (const d of diario) (porVideo[d.video_id] ||= []).push(d);
+  for (const k in porVideo) porVideo[k].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const hoy = hoyLima();
+  let desde, hasta, etiqueta; // desde: último día ANTES del periodo; hasta: último día del periodo
+  if (estado.rango === 'hoy') { hasta = hoy; desde = new Date(new Date(hoy + 'T12:00:00') - 864e5).toISOString().slice(0, 10); etiqueta = 'hoy'; }
+  else if (estado.rango === 'dia') { hasta = estado.dia || hoy; desde = new Date(new Date(hasta + 'T12:00:00') - 864e5).toISOString().slice(0, 10); etiqueta = 'el ' + fdia(hasta); }
+  else { hasta = hoy; desde = new Date(new Date(hoy + 'T12:00:00') - estado.rango * 864e5).toISOString().slice(0, 10); etiqueta = estado.rango === 365 ? 'el último año' : `los últimos ${estado.rango} días`; }
+  const lista = V.map(v => {
+    const s = porVideo[v.video_id] || [];
+    const fin = hasta === hoy ? +v.vistas || 0 : +(s.filter(x => x.fecha <= hasta).at(-1)?.vistas ?? NaN);
+    if (isNaN(fin)) return null;
+    const previo = s.filter(x => x.fecha <= desde).at(-1);
+    const pub = v.publicado_en ? diaISO(v.publicado_en) : null;
+    if (pub && pub > hasta) return null; // aún no existía
+    // Sin foto previa: si se publicó dentro del periodo parte de 0; si no, de su primera foto conocida
+    const base = previo ? +previo.vistas || 0 : (pub && pub > desde ? 0 : +(s[0]?.vistas ?? fin));
+    return { ...v, ganadas: Math.max(0, fin - base) };
+  }).filter(x => x && x.ganadas > 0).sort((a, b) => b.ganadas - a.ganadas);
+  return { top: lista.slice(0, 5), etiqueta };
+}
+
 function vResumen() {
-  const m = metricas(), v = estado.datos.videos;
-  const top = [...v].sort((a, b) => b.vistas - a.vistas).slice(0, 5);
+  const m = metricas();
+  const { top, etiqueta: etTop } = topPeriodo();
   return perfil() + `
     <section class="grid g4">
       ${kpi('Seguidores', num(m.ult.seguidores), delta('seguidores'), 'i-users', '#db2777')}
@@ -765,8 +791,8 @@ function vResumen() {
     </section>
     <section class="grid g21">
       <div class="card panel"><div class="sec-title">Seguidores y likes ${selectorRango()} ${selectorVista()}</div>${grafico(['seguidores', 'likes'])}</div>
-      <div class="card panel"><div class="sec-title">Top 5 por vistas <a class="chip" href="#videos">Ver todos</a></div>
-        ${top.length ? `<div class="top-list">${top.map((x, i) => itemVideo(x, i + 1)).join('')}</div>` : '<p class="vacio">Aún no hay videos.</p>'}</div>
+      <div class="card panel"><div class="sec-title"><span>Top 5 por vistas <small>ganadas ${esc(etTop)}</small></span> <a class="chip" href="#videos">Ver todos</a></div>
+        ${top.length ? `<div class="top-list">${top.map((x, i) => itemVideo(x, i + 1)).join('')}</div>` : `<p class="vacio">Ningún video sumó vistas ${esc(etTop)}.</p>`}</div>
     </section>
     <section class="card panel"><div class="sec-title">Hallazgos</div>${hallazgos()}</section>`;
 }
@@ -775,7 +801,7 @@ function itemVideo(x, r) {
   return `<a class="top-item" href="#" data-video="${esc(x.video_id)}">
     <span class="rank">${r}</span>${x.portada ? `<img class="cover" src="${esc(x.portada)}" alt="">` : '<span class="cover"></span>'}
     <div style="min-width:0"><div class="tt">${esc(x.titulo || 'Sin título')}</div>
-    <div class="mm">${corto(x.vistas)} vistas · ${corto(x.likes)} likes · ${fpct(tasaVideo(x))}</div></div></a>`;
+    <div class="mm">${x.ganadas != null ? `<b style="color:var(--ok)">+${corto(x.ganadas)} vistas</b> · ${corto(x.vistas)} en total` : `${corto(x.vistas)} vistas`} · ${corto(x.likes)} likes · ${fpct(tasaVideo(x))}</div></div></a>`;
 }
 
 function hallazgos() {
