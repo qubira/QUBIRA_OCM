@@ -61,12 +61,12 @@ function kdBarras(serie, { fmt = kdFmt, color = 'var(--primary)', titulo = '', u
 }
 function kdTablaVideos(filas, cols, { titulo = '', vacio = 'Sin videos con datos.', limite = 10 } = {}) {
   if (!filas.length) return `<div class="kd-sec"><h4>${titulo}</h4><p class="vacio">${vacio}</p></div>`;
-  return `<div class="kd-sec"><h4>${titulo}</h4><table class="kd-tabla"><thead><tr><th>#</th><th>Video</th>${cols.map(c => `<th class="n">${c[0]}</th>`).join('')}</tr></thead><tbody>
+  return `<div class="kd-sec"><h4>${titulo}</h4><div class="kd-tabla-scroll" tabindex="0" role="region" aria-label="${esc(titulo)}"><table class="kd-tabla"><thead><tr><th>#</th><th>Video</th>${cols.map(c => `<th class="n">${c[0]}</th>`).join('')}</tr></thead><tbody>
     ${filas.slice(0, limite).map((f, i) => { const v = f.v || f; return `<tr>
       <td class="pos">${i + 1}</td>
       <td><div class="kd-vid">${v.portada ? `<img src="${esc(v.portada)}" alt="" loading="lazy">` : ''}<div>${v.enlace ? `<a href="${esc(v.enlace)}" target="_blank" rel="noopener">${esc(v.titulo || 'Video sin título')}</a>` : `<b>${esc(v.titulo || 'Video sin título')}</b>`}<small>${v.publicado_en ? 'Publicado ' + fdia(v.publicado_en) : ''}</small></div></div></td>
       ${cols.map(c => `<td class="n">${c[1](f)}</td>`).join('')}</tr>`; }).join('')}
-  </tbody></table>${filas.length > limite ? `<p class="sub kd-mas">y ${filas.length - limite} video(s) más</p>` : ''}</div>`;
+  </tbody></table></div>${filas.length > limite ? `<p class="sub kd-mas">y ${filas.length - limite} video(s) más</p>` : ''}</div>`;
 }
 const kdNota = t => `<div class="kd-nota">💡 ${t}</div>`;
 const kdLista = (titulo, filas, vacio = 'Sin datos en este periodo.') => `<div class="kd-sec"><h4>${titulo}</h4>${filas.length ? `<div class="kd-lista">${filas.map(([a, b, pct]) => `<div class="kd-li"><span>${a}</span>${pct != null ? `<i><em style="width:${Math.max(2, pct)}%"></em></i>` : ''}<b>${b}</b></div>`).join('')}</div>` : `<p class="vacio">${vacio}</p>`}</div>`;
@@ -183,11 +183,17 @@ function kdAbrir(card) {
   kd.abierto = { titulo, indice, vista: estado.vista };
   let m = document.getElementById('kd-modal');
   if (!m) {
-    m = document.createElement('div'); m.id = 'kd-modal'; m.className = 'modal-fondo kd-fondo';
-    m.innerHTML = `<div class="card kd-ventana" role="dialog" aria-modal="true" aria-labelledby="kd-tit"><button class="modal-x" data-kd-cerrar aria-label="Cerrar">×</button><div id="kd-cab"></div><div id="kd-cuerpo"></div></div>`;
+    m = document.createElement('dialog');
+    m.id = 'kd-modal';
+    m.className = 'kd-ventana';
+    m.setAttribute('aria-labelledby', 'kd-tit');
+    m.innerHTML = `<header class="kd-encabezado"><div id="kd-cab"></div><button type="button" class="kd-cerrar" data-kd-cerrar aria-label="Cerrar detalle" autofocus>×</button></header><div id="kd-cuerpo"></div>`;
     document.body.appendChild(m);
+    m.addEventListener('cancel', e => { e.preventDefault(); kdCerrar(); });
+    let enFondo = false;
+    m.addEventListener('pointerdown', e => { enFondo = e.target === m; });
     m.addEventListener('click', e => {
-      if (e.target === m || e.target.closest('[data-kd-cerrar]')) return kdCerrar();
+      if ((enFondo && e.target === m) || e.target.closest('[data-kd-cerrar]')) return kdCerrar();
       const ir = e.target.closest('[data-kd-ir]');
       if (ir) { kdCerrar(); location.hash = ir.dataset.kdIr; document.querySelector(`.nav-item[data-view="${ir.dataset.kdIr}"]`)?.click(); }
       const c = e.target.closest('[data-kd-cli]');
@@ -196,31 +202,47 @@ function kdAbrir(card) {
   }
   document.body.classList.add('kd-sin-scroll');
   kdRefrescar(card);
+  if (!m.open) m.showModal();
   clearInterval(kd.timer);
   kd.timer = setInterval(() => kdRefrescar(), 15000); // respaldo por si no hubo repintado
-  m.querySelector('.modal-x').focus();
 }
 function kdCerrar() {
-  document.getElementById('kd-modal')?.remove();
+  const abierto = kd.abierto;
+  const modal = document.getElementById('kd-modal');
   document.body.classList.remove('kd-sin-scroll');
   clearInterval(kd.timer); kd.abierto = null;
+  modal?.close();
+  modal?.remove();
+  if (abierto?.vista === estado.vista) {
+    kdTarjetas().filter(c => kdTitulo(c) === abierto.titulo)[abierto.indice]?.focus({ preventScroll: true });
+  }
 }
 function kdRefrescar(card) {
   const a = kd.abierto, m = document.getElementById('kd-modal');
   if (!a || !m) return;
   if (estado.vista !== a.vista) return kdCerrar();
   card ||= kdTarjetas().filter(c => kdTitulo(c) === a.titulo)[a.indice] || kdTarjetas().find(c => kdTitulo(c) === a.titulo);
-  const cuerpo = m.querySelector('#kd-cuerpo'), scroll = m.querySelector('.kd-ventana').scrollTop;
+  const cuerpo = m.querySelector('#kd-cuerpo');
   if (card) {
     const col = card.style.getPropertyValue('--c');
-    m.querySelector('.kd-ventana').style.setProperty('--c', col);
+    m.style.setProperty('--c', col);
     const valor = card.querySelector('strong')?.innerHTML || '', sub = card.querySelector('.delta, small + strong + *')?.innerHTML || '';
     m.querySelector('#kd-cab').innerHTML = `<div class="kd-cab"><div class="ico">${card.querySelector('.ico')?.innerHTML || ''}</div><div><small id="kd-tit">${esc(a.titulo)}</small><strong>${valor}</strong><div class="kd-sub">${sub}</div></div>
-      <span class="kd-vivo"><i></i>se actualiza solo · ${new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span></div>`;
+      <span class="kd-vivo"><i></i>Actualizado a las ${new Date().toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span></div>`;
   }
-  try { cuerpo.innerHTML = kdContenido(a.titulo); }
-  catch (e) { cuerpo.innerHTML = `<p class="vacio">No se pudo armar el detalle: ${esc(e.message)}</p>`; }
-  m.querySelector('.kd-ventana').scrollTop = scroll;
+  try {
+    const contenido = kdContenido(a.titulo);
+    if (a.contenido === contenido || cuerpo.contains(document.activeElement)) return;
+    const scroll = cuerpo.scrollTop;
+    const posiciones = [...cuerpo.querySelectorAll('.kd-tabla-scroll')].map(tabla => tabla.scrollLeft);
+    cuerpo.innerHTML = contenido;
+    cuerpo.scrollTop = scroll;
+    cuerpo.querySelectorAll('.kd-tabla-scroll').forEach((tabla, i) => { tabla.scrollLeft = posiciones[i] || 0; });
+    a.contenido = contenido;
+  } catch (e) {
+    a.contenido = null;
+    cuerpo.innerHTML = `<p class="vacio">No se pudo armar el detalle: ${esc(e.message)}</p>`;
+  }
 }
 
 // Abrir con clic o con Enter/Espacio; Esc cierra
@@ -229,7 +251,6 @@ document.addEventListener('click', e => {
   if (card && !e.target.closest('a,button,input,select')) kdAbrir(card);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && kd.abierto) return kdCerrar();
   const card = e.target.closest?.('#app .kpi');
   if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); kdAbrir(card); }
 });
@@ -239,7 +260,7 @@ document.addEventListener('keydown', e => {
   if (typeof original !== 'function') return;
   window.pintar = function () {
     const r = original.apply(this, arguments);
-    kdTarjetas().forEach(c => { c.tabIndex = 0; c.setAttribute('role', 'button'); c.title = 'Ver detalle'; });
+    kdTarjetas().forEach(c => { c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-haspopup', 'dialog'); c.title = 'Ver detalle'; });
     if (kd.abierto) kdRefrescar();
     return r;
   };
@@ -256,43 +277,102 @@ document.addEventListener('keydown', e => {
   #app .kpi::after { content: '⤢'; position: absolute; top: 8px; right: 10px; font-size: 13px; color: #cbd5e1; opacity: 0; transition: opacity .15s; }
   #app .kpi:hover::after { opacity: 1; }
   body.kd-sin-scroll { overflow: hidden; }
-  .kd-fondo { z-index: 80; }
-  .kd-ventana { width: min(860px, 100%); max-height: 90vh; overflow-y: auto; padding: 22px 24px; position: relative; animation: kdEntra .18s ease-out; }
-  @keyframes kdEntra { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-  @media (prefers-reduced-motion: reduce) { .kd-ventana { animation: none; } #app .kpi { transition: none; } }
-  .kd-cab { display: flex; gap: 14px; align-items: center; padding-right: 30px; margin-bottom: 18px; flex-wrap: wrap; }
-  .kd-cab .ico { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c, #db2777) 14%, #fff); color: var(--c, #db2777); flex: none; }
-  .kd-cab small { color: var(--muted); font-weight: 600; font-size: 13px; } .kd-cab strong { display: block; font-size: 28px; line-height: 1.1; }
-  .kd-sub { font-size: 12.5px; color: var(--muted); }
-  .kd-vivo { margin-left: auto; font-size: 11.5px; color: var(--ok); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; } .kd-vivo i { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
-  .kd-graf-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; margin-bottom: 8px; } .kd-graf-cab small { color: var(--muted); }
-  .kd-barras { display: flex; align-items: flex-end; gap: 3px; height: 130px; padding: 4px 0; border-bottom: 1px solid var(--border); }
-  .kd-b { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; align-items: center; min-width: 0; position: relative; }
+  .kd-ventana {
+    --kd-acento: var(--c, #db2777);
+    --kd-linea: #e2e8f0;
+    width: min(880px, calc(100% - 48px));
+    max-width: none;
+    max-height: calc(100% - 48px);
+    max-height: calc(100dvh - 48px);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--kd-linea);
+    border-radius: 22px;
+    color: var(--text);
+    background: #f5f7fb;
+    box-shadow: 0 24px 80px #0f172a4d;
+  }
+  .kd-ventana[open] { display: flex; flex-direction: column; animation: kdEntra .2s ease-out; }
+  .kd-ventana::backdrop { background: #0f172a99; backdrop-filter: blur(4px); }
+  @keyframes kdEntra { from { opacity: 0; transform: translateY(10px); } }
+  .kd-encabezado {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    flex: none;
+    padding: 22px 24px;
+    border-bottom: 1px solid var(--kd-linea);
+    background: linear-gradient(115deg, color-mix(in srgb, var(--kd-acento) 9%, white), white 62%);
+  }
+  .kd-cab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; }
+  .kd-cab .ico { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--kd-acento) 14%, white); color: var(--kd-acento); }
+  .kd-cab small { color: #475569; font-weight: 650; font-size: 13px; }
+  .kd-cab strong { display: block; font-size: clamp(24px, 4vw, 36px); line-height: 1.1; margin: 3px 0; overflow-wrap: anywhere; }
+  .kd-sub { font-size: 12px; color: #475569; overflow-wrap: anywhere; }
+  .kd-vivo { justify-self: start; font-size: 11px; color: #047857; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 20px; background: #ecfdf5; }
+  .kd-vivo i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #059669; }
+  .kd-cerrar { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--kd-linea); border-radius: 12px; background: white; color: #334155; font-size: 25px; line-height: 1; }
+  .kd-cerrar:hover { background: #f1f5f9; color: #0f172a; }
+  .kd-ventana :focus-visible { outline: 2px solid var(--kd-acento); outline-offset: 2px; }
+  #kd-cuerpo { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px 24px 24px; }
+  #kd-cuerpo > :first-child { margin-top: 0; }
+  #kd-cuerpo > :last-child { margin-bottom: 0; }
+  @media (prefers-reduced-motion: reduce) { .kd-ventana[open] { animation: none; } #app .kpi { transition: none; } }
+  .kd-graf-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; margin-bottom: 0; padding: 14px 14px 8px; border: 1px solid var(--kd-linea); border-bottom: 0; border-radius: 14px 14px 0 0; background: white; } .kd-graf-cab small { color: var(--muted); }
+  .kd-barras { display: flex; align-items: flex-end; gap: 3px; height: 130px; padding: 12px 14px 4px; border: 1px solid var(--kd-linea); border-top: 0; background: white; }
+  .kd-barras:not(:has(+ .kd-ejes)) { border-radius: 0 0 14px 14px; }
+  .kd-b { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; align-items: center; min-width: 0; position: relative; padding-top: 16px; }
   .kd-b i { width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; opacity: .85; } .kd-b:hover i { opacity: 1; }
   .kd-b span { font-size: 9.5px; color: var(--muted); white-space: nowrap; margin-bottom: 2px; overflow: hidden; max-width: 100%; }
   .kd-barras.densa .kd-b span { display: none; }
   @media (max-width: 640px) { .kd-b span { display: none; } }
-  .kd-ejes { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 4px 0 16px; }
-  .kd-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 6px 0 16px; }
-  .kd-resumen div { background: #f9fafb; border-radius: 12px; padding: 10px 12px; } .kd-resumen small { color: var(--muted); font-size: 11.5px; font-weight: 600; } .kd-resumen b { display: block; font-size: 18px; }
-  .kd-sec { margin: 14px 0; } .kd-sec h4 { font-size: 13.5px; margin-bottom: 8px; }
+  .kd-ejes { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 6px 14px 10px; margin: 0 0 16px; background: white; border: 1px solid var(--kd-linea); border-top: 0; border-radius: 0 0 14px 14px; }
+  .kd-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); gap: 10px; margin: 6px 0 16px; }
+  .kd-resumen div { background: white; border: 1px solid var(--kd-linea); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; } .kd-resumen small { color: var(--muted); font-size: 11.5px; font-weight: 600; } .kd-resumen b { display: block; font-size: 18px; }
+  .kd-sec { margin: 14px 0; padding: 14px; border: 1px solid var(--kd-linea); border-radius: 14px; background: white; }
+  .kd-sec h4 { font-size: 14px; margin: 0 0 10px; }
+  .kd-tabla-scroll { overflow: auto; border: 1px solid var(--kd-linea); border-radius: 10px; }
+  .kd-tabla tbody tr:nth-child(even) { background: #f8fafc; }
+  .kd-tabla thead { background: #f1f5f9; }
+  .kd-tabla th:nth-child(2) { min-width: 165px; }
+  .kd-tabla td:last-child, .kd-tabla th:last-child { padding-right: 12px; }
   .kd-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; } .kd-tabla th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
   .kd-tabla td { padding: 7px 8px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; } .kd-tabla .n { text-align: right; white-space: nowrap; } .kd-tabla .pos { color: var(--muted); width: 24px; }
   .kd-vid { display: flex; gap: 10px; align-items: center; min-width: 0; } .kd-vid img { width: 32px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
   .kd-vid div { min-width: 0; display: flex; flex-direction: column; } .kd-vid a, .kd-vid b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .kd-vid small { color: var(--muted); font-size: 11px; }
   .kd-mas { font-size: 12px; margin-top: 6px; }
   .kd-lista { display: flex; flex-direction: column; gap: 6px; }
-  .kd-li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; gap: 10px; align-items: center; font-size: 12.5px; } .kd-li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .kd-li:not(:has(i)) { grid-template-columns: 1fr auto; }
+  .kd-li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; gap: 10px; align-items: center; font-size: 12.5px; } .kd-li > span, .kd-li > b { overflow-wrap: anywhere; }
+  .kd-li:not(:has(i)) { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
   .kd-li i { height: 8px; background: #f3f4f6; border-radius: 99px; overflow: hidden; } .kd-li i em { display: block; height: 100%; background: var(--c, var(--primary)); border-radius: 99px; }
-  .kd-nota { font-size: 12.5px; color: #374151; background: #f9fafb; border-radius: 10px; padding: 10px 12px; margin-top: 14px; line-height: 1.45; }
+  .kd-nota { font-size: 12.5px; color: #374151; background: color-mix(in srgb, var(--kd-acento) 6%, white); border-inline-start: 3px solid var(--kd-acento); border-radius: 10px; padding: 12px; margin-top: 14px; line-height: 1.45; }
   .kd-ir { margin-top: 12px; }
   .kd-contactos { display: flex; flex-direction: column; gap: 6px; }
   .kd-contacto { text-align: left; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 13px; background: #fff; }
   .kd-contacto:hover { background: #fdf2f8; border-color: #fbcfe8; } .kd-contacto small { color: var(--muted); }
   .kd-contacto span { grid-column: 1 / -1; color: #374151; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kd-contacto em { grid-column: 1 / -1; font-style: normal; font-size: 11.5px; } .kd-contacto .pend { color: var(--err); font-style: normal; font-weight: 700; } .kd-contacto .ok { color: var(--ok); font-style: normal; font-weight: 600; }
-  @media (max-width: 640px) { .kd-ventana { padding: 18px 14px; max-height: 94vh; } .kd-cab strong { font-size: 24px; } .kd-tabla th:nth-child(n+4), .kd-tabla td:nth-child(n+4) { display: none; } .kd-vivo { margin-left: 0; } }
+  @media (max-width: 640px) {
+    .kd-ventana {
+      position: fixed;
+      inset: auto 0 0;
+      width: 100%;
+      max-height: 94vh;
+      max-height: 94dvh;
+      border-radius: 20px 20px 0 0;
+    }
+    .kd-encabezado { padding: 14px 14px 12px; gap: 8px; }
+    .kd-cab { grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; }
+    .kd-cab .ico { width: 42px; height: 42px; border-radius: 12px; }
+    .kd-vivo { grid-column: 2; }
+    #kd-cuerpo { padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+    .kd-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kd-sec { padding: 10px; }
+    .kd-barras { height: 108px; gap: 2px; }
+    .kd-li:has(i) { grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 8px; }
+    .kd-li i { grid-column: 1 / -1; grid-row: 2; }
+  }
   `;
   document.head.appendChild(st);
 })();
