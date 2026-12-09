@@ -8,7 +8,9 @@
    y de otros módulos: cli (clientes.js), sit (sitios.js).
    ============================================================ */
 
-const kd = { abierto: null, timer: null };
+const kd = { abierto: null, timer: null, expandidas: new Set() };
+// Títulos de TikTok: sin ** de markdown ni espacios repetidos
+const kdLimpio = t => String(t || 'Video sin título').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
 
 // ─── Datos de apoyo ─────────────────────────────────────────────────────────
 const kdVideos = () => estado.datos?.videos || [];
@@ -59,17 +61,18 @@ function kdBarras(serie, { fmt = kdFmt, color = 'var(--primary)', titulo = '', u
     <div class="kd-barras${serie.length > 16 ? ' densa' : ''}">${serie.map(x => `<div class="kd-b" title="${esc(fdia(x.fecha))}: ${esc(fmt(x.v))}"><i style="height:${Math.max(2, Math.abs(x.v) / max * 100)}%;background:${x.v < 0 ? 'var(--err)' : color}"></i><span>${x.v ? fmt(x.v) : ''}</span></div>`).join('')}</div>
     <div class="kd-ejes"><span>${fdia(serie[0].fecha)}</span><span>${fdia(serie.at(-1).fecha)}</span></div>`;
 }
-function kdTablaVideos(filas, cols, { titulo = '', vacio = 'Sin videos con datos.', limite = 10 } = {}) {
+function kdTablaVideos(filas, cols, { titulo = '', vacio = 'Sin videos con datos.', limite = 5 } = {}) {
+  const abierta = kd.expandidas.has(titulo), visibles = abierta ? filas.length : limite;
   if (!filas.length) return `<div class="kd-sec"><h4>${titulo}</h4><p class="vacio">${vacio}</p></div>`;
-  return `<div class="kd-sec"><h4>${titulo}</h4><div class="kd-tabla-scroll" tabindex="0" role="region" aria-label="${esc(titulo)}"><table class="kd-tabla"><thead><tr><th>#</th><th>Video</th>${cols.map(c => `<th class="n">${c[0]}</th>`).join('')}</tr></thead><tbody>
-    ${filas.slice(0, limite).map((f, i) => { const v = f.v || f; return `<tr>
+  return `<div class="kd-sec"><h4>${titulo}</h4><div class="kd-tabla-scroll" tabindex="0" role="region" aria-label="${esc(titulo)}"><table class="kd-tabla kd-c${cols.length}"><thead><tr><th class="pos">#</th><th>Video</th>${cols.map(c => `<th class="n">${c[0]}</th>`).join('')}</tr></thead><tbody>
+    ${filas.slice(0, visibles).map((f, i) => { const v = f.v || f, tt = esc(kdLimpio(v.titulo)); return `<tr>
       <td class="pos">${i + 1}</td>
-      <td><div class="kd-vid">${v.portada ? `<img src="${esc(v.portada)}" alt="" loading="lazy">` : ''}<div>${v.enlace ? `<a href="${esc(v.enlace)}" target="_blank" rel="noopener">${esc(v.titulo || 'Video sin título')}</a>` : `<b>${esc(v.titulo || 'Video sin título')}</b>`}<small>${v.publicado_en ? 'Publicado ' + fdia(v.publicado_en) : ''}</small></div></div></td>
+      <td><div class="kd-vid">${v.portada ? `<img src="${esc(v.portada)}" alt="" loading="lazy">` : ''}<div>${v.enlace ? `<a href="${esc(v.enlace)}" target="_blank" rel="noopener" title="${tt}">${tt}</a>` : `<b title="${tt}">${tt}</b>`}<small>${v.publicado_en ? 'Publicado ' + fdia(v.publicado_en) : ''}</small></div></div></td>
       ${cols.map(c => `<td class="n">${c[1](f)}</td>`).join('')}</tr>`; }).join('')}
-  </tbody></table></div>${filas.length > limite ? `<p class="sub kd-mas">y ${filas.length - limite} video(s) más</p>` : ''}</div>`;
+  </tbody></table></div>${filas.length > limite ? `<button class="kd-mas" data-kd-mas="${esc(titulo)}">${abierta ? 'Ver menos ▲' : `Ver ${filas.length - limite} más ▼`}</button>` : ''}</div>`;
 }
 const kdNota = t => `<div class="kd-nota">💡 ${t}</div>`;
-const kdLista = (titulo, filas, vacio = 'Sin datos en este periodo.') => `<div class="kd-sec"><h4>${titulo}</h4>${filas.length ? `<div class="kd-lista">${filas.map(([a, b, pct]) => `<div class="kd-li"><span>${a}</span>${pct != null ? `<i><em style="width:${Math.max(2, pct)}%"></em></i>` : ''}<b>${b}</b></div>`).join('')}</div>` : `<p class="vacio">${vacio}</p>`}</div>`;
+const kdLista = (titulo, filas, vacio = 'Sin datos en este periodo.') => `<div class="kd-sec"><h4>${titulo}</h4>${filas.length ? `<div class="kd-lista">${filas.slice(0, 8).map(([a, b, pct]) => `<div class="kd-li"><span>${a}</span>${pct != null ? `<i><em style="width:${Math.max(2, pct)}%"></em></i>` : ''}<b>${b}</b></div>`).join('')}</div>` : `<p class="vacio">${vacio}</p>`}</div>`;
 const kdIr = (vista, texto) => `<button class="btn btn-sec kd-ir" data-kd-ir="${vista}">${texto} →</button>`;
 
 // ─── Contenido según la tarjeta ─────────────────────────────────────────────
@@ -88,7 +91,7 @@ function kdContenido(titulo) {
     const extra = t.includes('ratio') ? kdBarras(h.slice(-30).map(x => ({ fecha: x.fecha, v: x.seguidores ? +(x.likes / x.seguidores).toFixed(2) : 0 })), { titulo: 'Likes por seguidor, día a día', color: 'var(--violet)', sinTotal: true }) : '';
     return `${extra || kdBarras(s, { titulo: 'Seguidores ganados por día (últimos 30 días)', color: '#db2777', fmt: n => (n > 0 ? '+' : '') + kdFmt(n) })}
       <div class="kd-resumen"><div><small>Seguidores hoy</small><b>${num(ult?.seguidores)}</b></div><div><small>Promedio diario</small><b>${prom >= 0 ? '+' : ''}${kdFmt(prom)}</b></div><div><small>En 30 días al ritmo actual</small><b>${num(Math.round((+ult?.seguidores || 0) + prom * 30))}</b></div></div>
-      ${kdLista('Últimos días', s.slice(-10).reverse().map(x => [fdia(x.fecha), `${x.v > 0 ? '+' : ''}${num(x.v)} <small class="sub">(${num(x.total)})</small>`]))}
+      ${kdLista('Últimos días', s.slice(-7).reverse().map(x => [fdia(x.fecha), `${x.v > 0 ? '+' : ''}${num(x.v)} <small class="sub">(${num(x.total)})</small>`]))}
       ${kdTablaVideos(kdGanadoPorVideo('vistas', 7), [['Vistas en 7 días', f => '+' + num(f.g)]], { titulo: 'Videos que más empujaron esta semana', limite: 5 })}
       ${kdNota('TikTok no dice qué video trajo cada seguidor; los días con más seguidores suelen coincidir con los videos que más vistas ganaron.')}`;
   }
@@ -98,13 +101,13 @@ function kdContenido(titulo) {
     for (const v of V) if (v.publicado_en) { const d = new Date(v.publicado_en); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const k = d.toISOString().slice(0, 10); semanas[k] = (semanas[k] || 0) + 1; }
     const serie = Object.keys(semanas).sort().slice(-12).map(f => ({ fecha: f, v: semanas[f] }));
     return `${kdBarras(serie, { titulo: 'Videos publicados por semana', color: '#4f46e5', unidad: 'semana' })}
-      ${kdTablaVideos(ord, [colVistas, ['Likes', f => num(f.likes)], ['Coment.', f => num(f.comentarios)]], { titulo: 'Publicaciones más recientes', limite: 12 })}`;
+      ${kdTablaVideos(ord, [colVistas, ['Likes', f => num(f.likes)], ['Coment.', f => num(f.comentarios)]], { titulo: 'Publicaciones más recientes', limite: 5 })}`;
   }
   if (t.includes('coment')) {
     const g = kdGanadoPorVideo('comentarios', 7);
     return `${kdBarras(kdGananciaDiaria('comentarios'), { titulo: 'Comentarios nuevos por día (últimos 30 días)', color: '#059669' })}
       ${kdTablaVideos(g, [['Nuevos en 7 días', f => '+' + num(f.g)], ['Total', f => num(f.v.comentarios)]], { titulo: 'Videos con comentarios nuevos (7 días)', vacio: 'Ningún video recibió comentarios en los últimos 7 días.' })}
-      ${kdTablaVideos(V.slice().sort((a, b) => (+b.comentarios || 0) - (+a.comentarios || 0)).filter(v => +v.comentarios), [['Comentarios', f => num(f.comentarios)], ['Por cada 1 000 vistas', f => kdFmt(kdPct(+f.comentarios, +f.vistas) * 10)]], { titulo: 'Videos con más comentarios', limite: 8 })}
+      ${kdTablaVideos(V.slice().sort((a, b) => (+b.comentarios || 0) - (+a.comentarios || 0)).filter(v => +v.comentarios), [['Comentarios', f => num(f.comentarios)], ['Por cada 1 000 vistas', f => kdFmt(kdPct(+f.comentarios, +f.vistas) * 10)]], { titulo: 'Videos con más comentarios', limite: 5 })}
       ${kdNota('Este número lo da TikTok e incluye las respuestas de la propia cuenta. Para ver quién comentó y darle seguimiento usa Clientes TikTok.')}
       ${kdIr('clientes', 'Ir a Clientes TikTok')}`;
   }
@@ -118,13 +121,13 @@ function kdContenido(titulo) {
     const ord = V.slice().sort((a, b) => porRatio ? kdPct(+b.likes, +b.vistas) - kdPct(+a.likes, +a.vistas) : (+b.likes || 0) - (+a.likes || 0)).filter(v => +v.likes);
     return `${kdBarras(kdGananciaDiaria('likes'), { titulo: 'Likes ganados por día (últimos 30 días)', color: '#e11d48' })}
       ${kdTablaVideos(kdGanadoPorVideo('likes', 7), [['Likes en 7 días', f => '+' + num(f.g)]], { titulo: 'Videos que más likes ganaron esta semana', limite: 5, vacio: 'Sin likes nuevos en los últimos 7 días.' })}
-      ${kdTablaVideos(ord, [['Likes', f => num(f.likes)], ['Por cada 100 vistas', f => kdFmt(kdPct(+f.likes, +f.vistas))]], { titulo: porRatio ? 'Videos con mejor aprobación' : 'Videos con más likes', limite: 8 })}`;
+      ${kdTablaVideos(ord, [['Likes', f => num(f.likes)], ['Por cada 100 vistas', f => kdFmt(kdPct(+f.likes, +f.vistas))]], { titulo: porRatio ? 'Videos con mejor aprobación' : 'Videos con más likes', limite: 5 })}`;
   }
   if (t.includes('interacci')) {
     const ord = V.filter(v => +v.vistas).sort((a, b) => kdPct(kdInter(b), +b.vistas) - kdPct(kdInter(a), +a.vistas));
     const tot = V.reduce((a, v) => a + kdInter(v), 0), vis = V.reduce((a, v) => a + (+v.vistas || 0), 0);
     return `<div class="kd-resumen"><div><small>Likes</small><b>${num(V.reduce((a, v) => a + (+v.likes || 0), 0))}</b></div><div><small>Comentarios</small><b>${num(V.reduce((a, v) => a + (+v.comentarios || 0), 0))}</b></div><div><small>Compartidos</small><b>${num(V.reduce((a, v) => a + (+v.compartidos || 0), 0))}</b></div><div><small>Tasa total</small><b>${kdFmt(kdPct(tot, vis))} %</b></div></div>
-      ${kdTablaVideos(ord, [['Interacciones', f => num(kdInter(f))], colVistas, ['Tasa', f => kdFmt(kdPct(kdInter(f), +f.vistas)) + ' %']], { titulo: 'Videos que más hacen reaccionar (por tasa)', limite: 10 })}
+      ${kdTablaVideos(ord, [['Interacciones', f => num(kdInter(f))], colVistas, ['Tasa', f => kdFmt(kdPct(kdInter(f), +f.vistas)) + ' %']], { titulo: 'Videos que más hacen reaccionar (por tasa)', limite: 5 })}
       ${kdNota('Tasa de interacción = (likes + comentarios + compartidos) ÷ vistas. En TikTok, de 3 % a 6 % se considera bueno.')}`;
   }
   // Vistas, alcance, mediana, concentración, estrellas
@@ -134,7 +137,7 @@ function kdContenido(titulo) {
   return `${kdBarras(kdGananciaDiaria('vistas'), { titulo: 'Vistas ganadas por día (últimos 30 días)', color: '#0891b2' })}
     <div class="kd-resumen"><div><small>Vistas totales</small><b>${num(total)}</b></div><div><small>Mediana por video</small><b>${num(Math.round(med))}</b></div><div><small>Media por video</small><b>${num(Math.round(total / (V.length || 1)))}</b></div><div><small>Sobre la mediana</small><b>${V.filter(v => +v.vistas > med).length} de ${V.length}</b></div>${seg ? `<div><small>Alcance medio / seguidores</small><b>${kdFmt(kdPct(total / (V.length || 1), seg))} %</b></div>` : ''}</div>
     ${kdTablaVideos(kdGanadoPorVideo('vistas', 7), [['Vistas en 7 días', f => '+' + num(f.g)]], { titulo: 'Videos que más vistas ganaron esta semana', limite: 5 })}
-    ${kdTablaVideos(porVistas, cols, { titulo: 'Ranking de videos por vistas', limite: 10 })}
+    ${kdTablaVideos(porVistas, cols, { titulo: 'Ranking de videos por vistas', limite: 5 })}
     ${kdNota('La mediana es el video «típico»: la mitad de los videos está por encima y la otra mitad por debajo. Sirve más que la media cuando un video se dispara.')}`;
 }
 
@@ -152,7 +155,7 @@ function kdClientes(t) {
   return `<div class="kd-resumen"><div><small>Contactos</small><b>${num(r.contactos || 0)}</b></div><div><small>Sin responder</small><b style="color:${r.sin_responder ? 'var(--err)' : 'inherit'}">${num(r.sin_responder || 0)}</b></div><div><small>Más de 24 h</small><b>${num(r.atrasados || 0)}</b></div><div><small>Tiempo de respuesta</small><b>${cliMin(r.minutos_respuesta)}</b></div></div>
     ${kdLista('Por estado', Object.entries(CLI_ESTADOS).map(([k, [n]]) => [n, num((r.por_estado || {})[k] || 0), kdPct((r.por_estado || {})[k] || 0, r.contactos || 1)]))}
     ${nuevos.length ? kdLista('Comentarios nuevos sin registrar (según TikTok)', nuevos.map(x => [esc(x.titulo), '+' + num(x.nuevos)])) : ''}
-    <div class="kd-sec"><h4>${tit}</h4>${lista.length ? `<div class="kd-contactos">${lista.slice(0, 15).map(fila).join('')}</div>` : '<p class="vacio">Nadie en esta lista.</p>'}</div>
+    <div class="kd-sec"><h4>${tit}</h4>${lista.length ? `<div class="kd-contactos">${lista.slice(0, 8).map(fila).join('')}</div>` : '<p class="vacio">Nadie en esta lista.</p>'}</div>
     ${kdNota('Toca un contacto para abrir su ficha.')}`;
 }
 
@@ -193,6 +196,8 @@ function kdAbrir(card) {
     let enFondo = false;
     m.addEventListener('pointerdown', e => { enFondo = e.target === m; });
     m.addEventListener('click', e => {
+      const mas = e.target.closest('[data-kd-mas]');
+      if (mas) { const k = mas.dataset.kdMas; kd.expandidas.has(k) ? kd.expandidas.delete(k) : kd.expandidas.add(k); return kdRefrescar(); }
       if ((enFondo && e.target === m) || e.target.closest('[data-kd-cerrar]')) return kdCerrar();
       const ir = e.target.closest('[data-kd-ir]');
       if (ir) { kdCerrar(); location.hash = ir.dataset.kdIr; document.querySelector(`.nav-item[data-view="${ir.dataset.kdIr}"]`)?.click(); }
@@ -335,13 +340,23 @@ document.addEventListener('keydown', e => {
   .kd-tabla-scroll { overflow: auto; border: 1px solid var(--kd-linea); border-radius: 10px; }
   .kd-tabla tbody tr:nth-child(even) { background: #f8fafc; }
   .kd-tabla thead { background: #f1f5f9; }
-  .kd-tabla th:nth-child(2) { min-width: 165px; }
   .kd-tabla td:last-child, .kd-tabla th:last-child { padding-right: 12px; }
   .kd-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; } .kd-tabla th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
   .kd-tabla td { padding: 7px 8px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; } .kd-tabla .n { text-align: right; white-space: nowrap; } .kd-tabla .pos { color: var(--muted); width: 24px; }
   .kd-vid { display: flex; gap: 10px; align-items: center; min-width: 0; } .kd-vid img { width: 32px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
   .kd-vid div { min-width: 0; display: flex; flex-direction: column; } .kd-vid a, .kd-vid b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .kd-vid small { color: var(--muted); font-size: 11px; }
-  .kd-mas { font-size: 12px; margin-top: 6px; }
+  .kd-tabla { table-layout: fixed; }
+  .kd-tabla .pos { width: 30px; } .kd-tabla th.n { width: 96px; white-space: normal; line-height: 1.2; }
+  .kd-tabla.kd-c3 th.n { width: 86px; }
+  .kd-tabla td { overflow: hidden; }
+  .kd-vid a, .kd-vid b { overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.3; }
+  .kd-tabla-scroll { overflow-x: hidden; }
+  .kd-mas { display: block; margin: 8px auto 0; font-size: 12px; font-weight: 600; color: var(--primary); background: none; border: 1px solid #fbcfe8; border-radius: 99px; padding: 5px 14px; }
+  .kd-mas:hover { background: #fdf2f8; }
+  .kd-tabla .kd-vid > div { align-items: flex-start; text-align: left; }
+  .kd-tabla .kd-vid a, .kd-tabla .kd-vid b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  @media (max-width: 640px) { .kd-tabla th.n { width: 74px; } .kd-vid img { width: 26px; height: 36px; } }
+  @media (max-width: 480px) { .kd-tabla th:nth-child(n+5), .kd-tabla td:nth-child(n+5) { display: none; } .kd-vid img { display: none; } }
   .kd-lista { display: flex; flex-direction: column; gap: 6px; }
   .kd-li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; gap: 10px; align-items: center; font-size: 12.5px; } .kd-li > span, .kd-li > b { overflow-wrap: anywhere; }
   .kd-li:not(:has(i)) { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
