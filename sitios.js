@@ -140,7 +140,7 @@ function vSitios() {
   }).join('')}</div>`;
   const ops = [['hoy', 'Hoy'], ['dia', 'Día'], ['7', '7 días'], ['30', '30 días'], ['90', '90 días'], ['365', 'Año']];
   const filtro = `<span class="seg seg-rango" id="st-rango">${ops.map(([k, t]) => `<button data-sr="${k}" class="${sit.rango === k ? 'on' : ''}">${t}</button>`).join('')}${sit.rango === 'dia' ? `<input type="date" id="st-dia" class="rango-dia" value="${sit.fecha || hoyLima()}" max="${hoyLima()}">` : ''}</span>`;
-  const cab = `<section class="card panel" style="margin-bottom:16px"><div class="sec-title">Sitios de clientes ${filtro}</div>${chips}</section>`;
+  const cab = `<section class="card st-filtros${sitFijo ? ' fijo' : ''}" id="st-filtros"><div class="st-filtros-fila"><span class="st-filtros-tit">Sitios de clientes</span>${chips}${filtro}</div></section>`;
   if (!d || sit.clave !== claveSit()) return cab + '<div class="spin"></div>';
   if (d.error) return cab + `<div class="card panel"><p class="vacio">${esc(d.error)}</p></div>`;
   const t = d.total || {}, s = d.sesion || {};
@@ -187,7 +187,29 @@ function vSitios() {
     </section>`;
 }
 
+/* Barra de sitios y periodo fija bajo la cabecera mientras se baja por la página */
+let sitFijo = false;
+function medirTopbar() {
+  const tb = document.querySelector('.topbar');
+  if (tb) document.documentElement.style.setProperty('--topbar-h', tb.offsetHeight + 'px');
+}
+function revisarFijo() {
+  const el = document.getElementById('st-filtros'), tb = document.querySelector('.topbar');
+  if (!el || !tb) return;
+  const fijo = el.getBoundingClientRect().top <= tb.getBoundingClientRect().bottom + 1 && window.scrollY > 0;
+  if (fijo !== sitFijo) { sitFijo = fijo; }
+  el.classList.toggle('fijo', fijo);
+}
+window.addEventListener('scroll', revisarFijo, { passive: true });
+window.addEventListener('resize', () => { medirTopbar(); revisarFijo(); });
+if (window.ResizeObserver) document.addEventListener('DOMContentLoaded', () => { const tb = document.querySelector('.topbar'); if (tb) new ResizeObserver(medirTopbar).observe(tb); });
+medirTopbar();
+
 function enlazarSitios() {
+  medirTopbar(); requestAnimationFrame(revisarFijo);
+  // El sitio elegido queda a la vista dentro de la fila desplazable
+  const on = document.querySelector('.st-filtros .st-chips button.on');
+  if (on) { const fila = on.parentElement; fila.scrollLeft = Math.max(0, on.offsetLeft - fila.offsetLeft - 40); }
   document.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { sit.sitio = b.dataset.st; pintar(); });
   document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => { sit.metrica = b.dataset.sm; repintarSeguro(); });
   document.querySelectorAll('[data-sr]').forEach(b => b.onclick = () => { sit.rango = b.dataset.sr; if (sit.rango === 'dia' && !sit.fecha) sit.fecha = new Date(Date.now() - 29 * 36e5).toISOString().slice(0, 10); pintar(); });
