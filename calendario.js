@@ -537,7 +537,7 @@
     boton.setAttribute('aria-label', boton.title);
     boton.setAttribute('aria-controls', 'qc-agenda-hoy');
     boton.setAttribute('aria-expanded', 'false');
-    boton.innerHTML = ic('cal', 22);
+    boton.innerHTML = ic('cal', 22) + '<span class="qbn-n" aria-hidden="true" hidden></span>';
     const panel = document.createElement('section');
     panel.id = 'qc-agenda-hoy';
     panel.className = 'qc-hoy';
@@ -547,7 +547,15 @@
     const cerrarBtn = panel.querySelector('button');
     const fecha = panel.querySelector('time');
     const lista = panel.querySelector('.qc-hoy-lista');
+    const contador = boton.querySelector('.qbn-n');
+    const contarActividades = PROPIA === 'OCM';
     let consulta = 0;
+    function mostrarCantidad(total) {
+      contador.hidden = total === 0;
+      contador.textContent = total > 99 ? '99+' : total;
+      const etiqueta = total === 1 ? 'actividad pendiente' : 'actividades pendientes';
+      boton.setAttribute('aria-label', total ? boton.title + ': ' + total + ' ' + etiqueta : boton.title);
+    }
 
     function cerrar(devolverFoco) {
       panel.hidden = true;
@@ -555,21 +563,23 @@
       if (devolverFoco) boton.focus();
     }
 
-    async function cargarHoy() {
+    async function cargarHoy(soloContador = false) {
       const actual = ++consulta;
       const hoy = new Date();
       const partes = new Intl.DateTimeFormat('en', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(hoy);
       const iso = ['year', 'month', 'day'].map(tipo => partes.find(p => p.type === tipo).value).join('-');
       fecha.dateTime = iso;
       fecha.textContent = hoy.toLocaleDateString('es-PE', { timeZone: 'America/Lima', dateStyle: 'full' });
-      lista.innerHTML = '<p role="status">Cargando actividades…</p>';
+      if (!soloContador) lista.innerHTML = '<p role="status">Cargando actividades…</p>';
       try {
         const p = new URLSearchParams({ mine: 'true', date_from: iso, date_to: iso });
         const actividades = await pedir('/api/calendar/meetings?' + p);
-        if (panel.hidden || actual !== consulta) return;
+        if (actual !== consulta) return;
+        if (contarActividades) mostrarCantidad(actividades.filter(m => ['scheduled', 'confirmed', 'in_progress'].includes(m.status)).length);
+        if (soloContador || panel.hidden) return;
         lista.innerHTML = actividades.length ? actividades.map(actividadHoy).join('') : '<p role="status">No tienes actividades agendadas para hoy.</p>';
       } catch (error) {
-        if (!panel.hidden && actual === consulta) lista.innerHTML = `<p role="alert">${esc(error.message)}</p><button type="button" class="btn" data-qc-reintentar>Reintentar</button>`;
+        if (!soloContador && !panel.hidden && actual === consulta) lista.innerHTML = `<p role="alert">${esc(error.message)}</p><button type="button" class="btn" data-qc-reintentar>Reintentar</button>`;
       }
     }
 
@@ -591,6 +601,14 @@
     });
     document.addEventListener('keydown', e => { if (!panel.hidden && e.key === 'Escape') cerrar(true); });
     document.body.append(boton, panel);
+    if (contarActividades) {
+      const consultarContador = () => {
+        if (!document.hidden && panel.hidden && tok()) cargarHoy(true);
+      };
+      consultarContador();
+      setInterval(consultarContador, 60000);
+      document.addEventListener('visibilitychange', consultarContador);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', montarAgendaHoy);

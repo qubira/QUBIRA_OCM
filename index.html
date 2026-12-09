@@ -362,6 +362,7 @@
   .periodo-cal { display:inline-flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:100%; }
   .periodo-cal label { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); }
   .periodo-cal select { min-height:34px; max-width:100%; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--text); font:inherit; }
+  .qc-hoy-btn .qbn-n { position:absolute; top:-3px; right:-3px; min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:#dc2626; color:#fff; font:700 11px/20px system-ui,sans-serif; text-align:center; }
   .st-filtros-fila { flex-wrap:wrap; }
   .seg-vista { margin-left: 6px; }
   .rango-dia { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; margin-left: 4px; background: #fff; color: var(--text); }
@@ -1143,7 +1144,7 @@ document.addEventListener('visibilitychange', () => {
 <script src="rendimiento.js?v=3"></script>
 <script src="influye.js?v=2"></script>
 <script src="sesion.js?v=2"></script>
-<script src="https://api-qubira.onrender.com/api/public/calendario.js?v=3" data-token="ocm_token" data-area="OCM" onerror="this.onerror=null;this.src='calendario.js?v=10'"></script>
+<script src="https://api-qubira.onrender.com/api/public/calendario.js?v=4" data-token="ocm_token" data-area="OCM" onerror="this.onerror=null;this.src='calendario.js?v=11'"></script>
 <script src="https://api-qubira.onrender.com/api/public/areas.js" defer></script>
 <!-- Estado del servidor QUBIRA (tiempo encendido y horas de Render) -->
 <script src="https://api-qubira.onrender.com/api/public/estado.js" defer></script>
@@ -1152,6 +1153,6 @@ document.addEventListener('visibilitychange', () => {
 <script src="https://api-qubira.onrender.com/api/public/bandeja.js?v=20261203m" defer></script>
 
 <script src="./pie-modulo.js?v=1" data-token="ocm_token" defer></script>
-<script src="https://api-qubira.onrender.com/api/public/notificaciones.js?v=20261206agenda3" data-token="ocm_token" defer></script>
+<script src="https://api-qubira.onrender.com/api/public/notificaciones.js?v=20261209contadores" data-token="ocm_token" defer></script>
 </body>
 </html>
