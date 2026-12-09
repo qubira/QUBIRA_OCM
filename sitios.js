@@ -6,7 +6,7 @@
 
 const sit = { sitio: '', rango: 'hoy', fecha: '', datos: null, cargando: false, clave: '', metrica: 'vistas', actualizado: 0, pendiente: false };
 
-function claveSit() { return `${sit.sitio}|${sit.rango}|${sit.fecha}`; }
+function claveSit() { return `${sit.sitio}|${sit.rango}|${sit.fecha}|${sit.mes || ''}|${sit.anio || ''}`; }
 async function cargarSitios(forzar) {
   const k = claveSit();
   if (sit.cargando || (!forzar && sit.datos && sit.clave === k)) return;
@@ -15,10 +15,19 @@ async function cargarSitios(forzar) {
     const q = new URLSearchParams({ rango: sit.rango });
     if (sit.sitio) q.set('sitio', sit.sitio);
     if (sit.rango === 'dia') q.set('fecha', sit.fecha || hoyLima());
-    sit.datos = await api('/sitios/resumen?' + q); sit.clave = k; sit.actualizado = Date.now();
+    if (sit.rango === 'calendario') {
+      if (sit.mes) q.set('mes', sit.mes);
+      if (sit.anio) q.set('anio', sit.anio);
+    }
+    const datos = await api('/sitios/resumen?' + q);
+    if (q.get('rango') === 'calendario' && !Array.isArray(datos.anios)) {
+      throw new Error('El filtro Mes/Año de Sitios requiere actualizar el servidor.');
+    }
+    if (claveSit() === k) { sit.datos = datos; sit.clave = k; sit.actualizado = Date.now(); }
   } catch (e) { if (!forzar || !sit.datos || sit.datos.error) { sit.datos = { error: e.message }; sit.clave = k; } }
   sit.cargando = false;
   if (estado.vista !== 'sitios') return;
+  if (claveSit() !== k) return cargarSitios();
   // Si el mouse está sobre el gráfico se espera a que salga, para no cerrar el detalle que se está leyendo
   if (document.querySelector('.st-graf:hover')) { sit.pendiente = true; return; }
   repintarSeguro();
@@ -49,6 +58,7 @@ const SIT_METRICAS = {
 function barrasSerie(serie, rango) {
   if (!serie.length) return '<p class="vacio">Sin visitas en este periodo.</p>';
   const porHora = rango === 'hoy' || rango === 'dia';
+  const mensual = rango === '365' || (rango === 'calendario' && !sit.mes);
   let filas = serie;
   if (porHora) { const m = Object.fromEntries(serie.map(x => [x.t, x])); filas = Array.from({ length: 24 }, (_, h) => { const t = String(h).padStart(2, '0') + ':00'; return m[t] || { t, vistas: 0, visitantes: 0, anonimas: 0, segundos: 0, clics: 0 }; }); }
   const M = SIT_METRICAS[sit.metrica] || SIT_METRICAS.vistas;
@@ -60,8 +70,10 @@ function barrasSerie(serie, rango) {
   const base = sit.metrica === 'segundos' && max >= 120 ? 60 : 1;
   const paso = Math.max(1, Math.ceil(max / base / 4)) * base, tope = paso * 4;
   const y = v => H - ABA - v / tope * alto;
-  const et = t => porHora ? t.slice(0, 2) + 'h' : t.length === 7 ? new Date(t + '-15').toLocaleDateString('es-PE', { month: 'short' }) : fdia(t);
-  const etLarga = t => porHora ? `${t} – ${String((+t.slice(0, 2) + 1) % 24).padStart(2, '0')}:00` : t.length === 7 ? new Date(t + '-15').toLocaleDateString('es-PE', { month: 'long', year: 'numeric' }) : fdia(t);
+  const et = t => porHora ? t.slice(0, 2) + 'h'
+    : t.length === 7 ? new Date(t + '-15T12:00:00').toLocaleDateString('es-PE', { month: 'short' }) + (rango === 'calendario' ? ' ' + t.slice(0, 4) : '')
+    : fdia(t) + (rango === 'calendario' && !sit.anio ? ' ' + t.slice(0, 4) : '');
+  const etLarga = t => porHora ? `${t} - ${String((+t.slice(0, 2) + 1) % 24).padStart(2, '0')}:00` : t.length === 7 ? new Date(t + '-15T12:00:00').toLocaleDateString('es-PE', { month: 'long', year: 'numeric' }) : et(t);
   const cada = porHora ? 1 : Math.max(1, Math.ceil(n / 15));
   const etEje = v => sit.metrica === 'segundos' ? (v >= 60 ? Math.round(v / 60) + ' min' : v + ' s') : num(v);
   const guias = [0, 1, 2, 3, 4].map(i => `<line x1="${IZQ}" x2="${W - DER}" y1="${y(i * paso)}" y2="${y(i * paso)}" stroke="${i ? '#f1f5f9' : '#e5e7eb'}"/><text x="${IZQ - 6}" y="${y(i * paso) + 3.5}" font-size="9.5" fill="#9ca3af" text-anchor="end">${etEje(i * paso)}</text>`).join('');
@@ -83,8 +95,8 @@ function barrasSerie(serie, rango) {
   const pico = conDatos.reduce((a, f) => (M.v(f) > (a ? M.v(a) : 0) ? f : a), null);
   const selector = `<span class="seg st-metrica">${Object.entries(SIT_METRICAS).map(([k, m]) => `<button data-sm="${k}" class="${sit.metrica === k ? 'on' : ''}"><i style="background:${m.c}"></i>${m.t}</button>`).join('')}</span>`;
   const resumen = `<div class="st-graf-res"><span><small>Total ${M.t.toLowerCase()}</small><b style="color:${M.c}">${M.fmt(vals.reduce((a, v) => a + v, 0))}</b></span>
-    ${pico ? `<span><small>${porHora ? 'Hora' : rango === '365' ? 'Mes' : 'Día'} con más ${M.t.toLowerCase()}</small><b>${esc(etLarga(pico.t))}</b></span>` : ''}${selector}</div>`;
-  const tabla = conDatos.length ? `<div class="scroll" style="margin-top:12px"><table class="st-serie"><thead><tr><th>${porHora ? 'Hora' : rango === '365' ? 'Mes' : 'Día'}</th><th>Visitas</th><th>Páginas vistas</th><th>Páginas por visita</th><th>Tiempo activo</th><th>Tiempo por visita</th><th>Clics</th></tr></thead><tbody>
+    ${pico ? `<span><small>${porHora ? 'Hora' : mensual ? 'Mes' : 'Día'} con más ${M.t.toLowerCase()}</small><b>${esc(etLarga(pico.t))}</b></span>` : ''}${selector}</div>`;
+  const tabla = conDatos.length ? `<div class="scroll" style="margin-top:12px"><table class="st-serie"><thead><tr><th>${porHora ? 'Hora' : mensual ? 'Mes' : 'Día'}</th><th>Visitas</th><th>Páginas vistas</th><th>Páginas por visita</th><th>Tiempo activo</th><th>Tiempo por visita</th><th>Clics</th></tr></thead><tbody>
     ${[...conDatos].reverse().map(f => `<tr class="${f === pico ? 'st-pico' : ''}"><td><b>${porHora ? f.t : et(f.t)}</b>${f === pico ? ' <span class="st-tag">pico</span>' : ''}</td><td>${num(+f.visitantes)}</td><td>${num(+f.vistas)}</td><td>${(+f.vistas / Math.max(1, +f.visitantes)).toFixed(1)}</td><td>${dur(f.segundos)}</td><td>${dur(+f.segundos / Math.max(1, +f.visitantes))}</td><td>${num(+f.clics)}</td></tr>`).join('')}
     <tr class="st-total"><td><b>Total</b></td><td><b>${num(tot.u)}</b></td><td><b>${num(tot.v)}</b></td><td>${(tot.v / Math.max(1, tot.u)).toFixed(1)}</td><td><b>${dur(tot.s)}</b></td><td>${dur(tot.s / Math.max(1, tot.u))}</td><td><b>${num(tot.c)}</b></td></tr>
   </tbody></table></div>` : '';
@@ -138,9 +150,9 @@ function vSitios() {
     const vivo = (d?.enVivo || []).find(x => x.sitio === k);
     return `<button data-st="${k}" class="${sit.sitio === k ? 'on' : ''}">${esc(s.nombre)}${vivo ? ` <i class="st-vivo">${vivo.n}</i>` : ''}</button>`;
   }).join('')}</div>`;
-  const ops = [['hoy', 'Hoy'], ['dia', 'Día'], ['7', '7 días'], ['30', '30 días'], ['90', '90 días'], ['365', 'Año']];
+  const ops = [['hoy', 'Hoy'], ['dia', 'Día'], ['7', '7 días'], ['30', '30 días'], ['90', '90 días'], ['365', 'Año'], ['calendario', 'Mes/Año']];
   const filtro = `<span class="seg seg-rango" id="st-rango">${ops.map(([k, t]) => `<button data-sr="${k}" class="${sit.rango === k ? 'on' : ''}">${t}</button>`).join('')}${sit.rango === 'dia' ? `<input type="date" id="st-dia" class="rango-dia" value="${sit.fecha || hoyLima()}" max="${hoyLima()}">` : ''}</span>`;
-  const cab = `<section class="card st-filtros${sitFijo ? ' fijo' : ''}" id="st-filtros"><div class="st-filtros-fila"><span class="st-filtros-tit">Sitios de clientes</span>${chips}${filtro}</div></section>`;
+  const cab = `<section class="card st-filtros${sitFijo ? ' fijo' : ''}" id="st-filtros"><div class="st-filtros-fila"><span class="st-filtros-tit">Sitios de clientes</span>${chips}${filtro}${sit.rango === 'calendario' ? filtrosCalendario('st', sit, d?.anios || []) : ''}</div></section>`;
   if (!d || sit.clave !== claveSit()) return cab + '<div class="spin"></div>';
   if (d.error) return cab + `<div class="card panel"><p class="vacio">${esc(d.error)}</p></div>`;
   const t = d.total || {}, s = d.sesion || {};
@@ -148,7 +160,7 @@ function vSitios() {
   const vivoTotal = (d.enVivo || []).reduce((a, x) => a + +x.n, 0);
   const sitioInfo = sit.sitio ? nombres[sit.sitio] : null;
   const porHora = sit.rango === 'hoy' || sit.rango === 'dia';
-  const titSerie = porHora ? 'Conexiones por hora' : sit.rango === '365' ? 'Visitas por mes' : 'Visitas por día';
+  const titSerie = porHora ? 'Conexiones por hora' : sit.rango === '365' || (sit.rango === 'calendario' && !sit.mes) ? 'Visitas por mes' : 'Visitas por día';
   const horas = Array.from({ length: 24 }, (_, h) => ({ h: String(h).padStart(2, '0') + ':00', sesiones: +((d.horas || []).find(x => +x.h === h)?.sesiones || 0) }));
   const horaPico = horas.reduce((a, x) => (x.sesiones > a.sesiones ? x : a), { sesiones: 0 });
   const sinDatos = !+t.vistas && !visitas;
@@ -214,5 +226,6 @@ function enlazarSitios() {
   document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => { sit.metrica = b.dataset.sm; repintarSeguro(); });
   document.querySelectorAll('[data-sr]').forEach(b => b.onclick = () => { sit.rango = b.dataset.sr; if (sit.rango === 'dia' && !sit.fecha) sit.fecha = new Date(Date.now() - 29 * 36e5).toISOString().slice(0, 10); pintar(); });
   const di = document.getElementById('st-dia');
+  enlazarCalendarioPeriodo('st', sit, pintar, false);
   if (di) di.onchange = () => { if (di.value) { sit.fecha = di.value; di.blur(); pintar(); } };
 }

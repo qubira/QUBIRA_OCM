@@ -359,6 +359,10 @@
   .st-click { cursor: pointer; } .st-click:hover td { background: #f5f3ff; }
   /* Selector de rango */
   .seg-rango { flex-wrap: wrap; align-items: center; }
+  .periodo-cal { display:inline-flex; flex-wrap:wrap; gap:8px; align-items:center; max-width:100%; }
+  .periodo-cal label { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); }
+  .periodo-cal select { min-height:34px; max-width:100%; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--text); font:inherit; }
+  .st-filtros-fila { flex-wrap:wrap; }
   .seg-vista { margin-left: 6px; }
   .rango-dia { border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 12px; margin-left: 4px; background: #fff; color: var(--text); }
   /* Indicador «En vivo» */
@@ -583,7 +587,7 @@ function toast(msg, err) {
 // ─── Datos ─────────────────────────────────────────────────────────────────
 async function cargar() {
   try {
-    [estado.cfg, estado.datos] = await Promise.all([api('/tiktok/config'), api('/tiktok/resumen?dias=365')]);
+    [estado.cfg, estado.datos] = await Promise.all([api('/tiktok/config'), api('/tiktok/resumen?dias=todos')]);
     pintar();
     const c = estado.datos.cuenta;
     if (c) { ultimaAuto = c.ultima_sync ? new Date(c.ultima_sync).getTime() : 0; marcarEnVivo(); autoActualizar(); }
@@ -602,7 +606,7 @@ async function sincronizar(silencioso) {
   const btn = $('btn-sync'); btn.disabled = true; btn.classList.add('girando');
   try {
     await api('/tiktok/sincronizar', { method: 'POST' });
-    estado.datos = await api('/tiktok/resumen?dias=365');
+    estado.datos = await api('/tiktok/resumen?dias=todos');
     if (modoHora() && fechaModo() === hoyLima()) estado.horas[hoyLima()] = await api('/tiktok/horas?fecha=' + hoyLima());
     ultimaAuto = Date.now();
     repintarSeguro();
@@ -755,6 +759,25 @@ function topPeriodo() {
   for (const d of diario) (porVideo[d.video_id] ||= []).push(d);
   for (const k in porVideo) porVideo[k].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const hoy = hoyLima();
+  if (estado.rango === 'calendario') {
+    const lista = V.map(v => {
+      const filas = porVideo[v.video_id] || [];
+      const pub = v.publicado_en ? diaISO(v.publicado_en) : null;
+      const serie = filas.filter(f => f.fecha !== hoy);
+      if (!pub || pub <= hoy) serie.push({ fecha: hoy, vistas: v.vistas });
+      const ganadas = serie.reduce((total, f, i) => {
+        if (!coincideCalendario(f.fecha, estado)) return total;
+        const anterior = serie[i - 1];
+        const mismoMes = anterior?.fecha.slice(0, 7) === f.fecha.slice(0, 7);
+        const fotosContiguas = anterior && Date.parse(f.fecha) - Date.parse(anterior.fecha) === 864e5;
+        const base = mismoMes || fotosContiguas ? +anterior.vistas || 0
+          : pub?.slice(0, 7) === f.fecha.slice(0, 7) ? 0 : +f.vistas || 0;
+        return total + Math.max(0, (+f.vistas || 0) - base);
+      }, 0);
+      return { ...v, ganadas };
+    });
+    return { top: lista.filter(v => v.ganadas > 0).sort((a, b) => b.ganadas - a.ganadas).slice(0, 5), etiqueta: 'en ' + etiquetaCalendario(estado) };
+  }
   let desde, hasta, etiqueta; // desde: último día ANTES del periodo; hasta: último día del periodo
   if (estado.rango === 'hoy') { hasta = hoy; desde = new Date(new Date(hoy + 'T12:00:00') - 864e5).toISOString().slice(0, 10); etiqueta = 'hoy'; }
   else if (estado.rango === 'dia') { hasta = estado.dia || hoy; desde = new Date(new Date(hasta + 'T12:00:00') - 864e5).toISOString().slice(0, 10); etiqueta = 'el ' + fdia(hasta); }
@@ -826,12 +849,47 @@ const vistaCrec = () => estado.vistaCrec || (estado.rango === 'hoy' || estado.ra
 function selectorVista() {
   return `<span class="seg seg-vista" id="vista-crec" title="Ganado: parte de 0 y muestra lo sumado en el periodo · Total: valor acumulado">${[['ganado', 'Ganado'], ['total', 'Total']].map(([v, t]) => `<button data-v="${v}" class="${vistaCrec() === v ? 'on' : ''}">${t}</button>`).join('')}</span>`;
 }
+const MESES_OCM = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('es-PE', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2020, i, 1))));
+function coincideCalendario(fecha, { mes, anio }) {
+  return (!mes || fecha.slice(5, 7) === mes) && (!anio || fecha.slice(0, 4) === anio);
+}
+function etiquetaCalendario({ mes, anio }) {
+  return mes ? MESES_OCM[+mes - 1] + (anio ? ' de ' + anio : ' de todos los años') : anio || 'todo el historial';
+}
+function filtrosCalendario(prefijo, filtro, anios) {
+  const opcion = (valor, texto, actual) => `<option value="${valor}" ${String(valor) === actual ? 'selected' : ''}>${texto}</option>`;
+  const aniosUnicos = [...new Set([...anios.map(String), filtro.anio || hoyLima().slice(0, 4)])].filter(y => /^\d{4}$/.test(y)).sort().reverse();
+  return `<span class="periodo-cal"><label>Mes <select id="${prefijo}-mes">${opcion('', 'Todos', filtro.mes || '')}${MESES_OCM.map((m, i) => opcion(String(i + 1).padStart(2, '0'), m[0].toUpperCase() + m.slice(1), filtro.mes)).join('')}</select></label><label>Año <select id="${prefijo}-anio">${opcion('', 'Todos', filtro.anio || '')}${aniosUnicos.map(y => opcion(y, y, filtro.anio)).join('')}</select></label></span>`;
+}
+function enlazarCalendarioPeriodo(prefijo, filtro, alCambiar, conservarFoco = true) {
+  for (const clave of ['mes', 'anio']) {
+    const control = $(prefijo + '-' + clave);
+    if (control) control.onchange = () => {
+      filtro[clave] = control.value;
+      filtro.rango = 'calendario';
+      alCambiar();
+      if (conservarFoco) $(control.id)?.focus({ preventScroll: true });
+    };
+  }
+}
 function selectorRango() {
-  const ops = [['hoy', 'Hoy'], ['dia', 'Día'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [365, 'Año']];
-  return `<span class="seg seg-rango" id="rango">${ops.map(([d, t]) => `<button data-d="${d}" class="${estado.rango === d ? 'on' : ''}">${t}</button>`).join('')}${estado.rango === 'dia' ? `<input type="date" id="rango-dia" class="rango-dia" value="${estado.dia || hoyLima()}" max="${hoyLima()}">` : ''}</span>`;
+  const ops = [['hoy', 'Hoy'], ['dia', 'Día'], [7, '7 días'], [30, '30 días'], [90, '90 días'], [365, 'Año'], ['calendario', 'Mes/Año']];
+  const anios = [...estado.datos.historial, ...(estado.datos.diario || [])].map(x => x.fecha.slice(0, 4));
+  return `<span class="seg seg-rango" id="rango">${ops.map(([d, t]) => `<button data-d="${d}" class="${estado.rango === d ? 'on' : ''}">${t}</button>`).join('')}${estado.rango === 'dia' ? `<input type="date" id="rango-dia" class="rango-dia" value="${estado.dia || hoyLima()}" max="${hoyLima()}">` : ''}</span>${estado.rango === 'calendario' ? filtrosCalendario('rango', estado, anios) : ''}`;
 }
 function historialRango() {
   if (modoHora()) return filasHora() || [];
+  if (estado.rango === 'calendario') {
+    const orden = [...estado.datos.historial].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    return orden.flatMap((r, i) => {
+      if (!coincideCalendario(r.fecha, estado)) return [];
+      const previa = orden[i - 1];
+      const mismoPeriodo = previa && coincideCalendario(previa.fecha, estado)
+        && (!estado.mes || previa.fecha.slice(0, 7) === r.fecha.slice(0, 7));
+      const basePeriodo = previa && (mismoPeriodo || Date.parse(r.fecha) - Date.parse(previa.fecha) === 864e5) ? previa : null;
+      return [{ ...r, basePeriodo }];
+    });
+  }
   const corte = new Date(); corte.setDate(corte.getDate() - estado.rango);
   return estado.datos.historial.filter(x => new Date(x.fecha + 'T12:00:00') >= corte);
 }
@@ -839,14 +897,16 @@ function historialRango() {
 // valor en cada punto, fechas en el eje, detalle al pasar el mouse y resumen del periodo.
 function grafico(campos) {
   const h = historialRango();
+  const calendario = estado.rango === 'calendario';
   if (h.length < 2) return modoHora()
     ? `<p class="vacio">${estado.horas[fechaModo()] ? 'El gráfico por hora aparece cuando hay al menos 2 fotos de este día. Se guarda una por hora (y cada minuto con el panel abierto).' : 'Cargando horas…'}</p>`
-    : '<p class="vacio">El gráfico aparece desde el segundo día de datos: las métricas se guardan una vez al día.</p>';
+    : `<p class="vacio">${calendario ? 'Se necesitan al menos dos registros en ' + etiquetaCalendario(estado) + '.' : 'El gráfico aparece desde el segundo día de datos.'}</p>`;
   const colores = { seguidores: '#db2777', likes: '#f97316', videos: '#4f46e5', seguidos: '#0891b2' };
   const nombre = c => c[0].toUpperCase() + c.slice(1);
   const W = 720, H = 300, IZQ = 50, DER = 50, ARR = 44, ABA = 40;
   const porHoras = modoHora(), anchoUtil = W - IZQ - DER;
   const hNum = r => +String(r.fecha).slice(11, 13);
+  const etq = r => calendario ? fdia(r.fecha) + ' ' + r.fecha.slice(0, 4) : r.etiqueta || fdia(r.fecha);
   const n = h.length, altoUtil = H - ARR - ABA;
   const x = i => porHoras ? IZQ + (h[i].base ? 0 : (hNum(h[i]) + 0.5) / 24 * anchoUtil) : IZQ + i * anchoUtil / (n - 1);
   const horaActual = fechaModo() === hoyLima() ? new Date(Date.now() - 5 * 36e5).getUTCHours() : 23;
@@ -858,13 +918,15 @@ function grafico(campos) {
   const pasoEje = bruto => { if (bruto <= 1) return 1; const p = 10 ** Math.floor(Math.log10(bruto)), f = bruto / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
   const escalas = campos.map(c => {
     const raw = h.map(r => Number(r[c]) || 0);
-    const vals = ganado ? raw.map(v => v - raw[0]) : raw;
+    const cambios = raw.map((v, i) => calendario ? (h[i].basePeriodo ? v - (+h[i].basePeriodo[c] || 0) : 0) : i ? v - raw[i - 1] : 0);
+    let suma = 0;
+    const vals = ganado ? cambios.map(v => suma += v) : raw;
     let min = Math.min(...vals), max = Math.max(...vals);
     if (min === max) { if (ganado && min === 0) max = 1; else { min = Math.max(ganado ? -Infinity : 0, min - 1); max = max + 1; } }
     const st = pasoEje((max - min) / 4);
     min = Math.floor(min / st) * st; max = Math.ceil(max / st) * st;
     const marcas = []; for (let v = min; v <= max + 1e-9; v += st) marcas.push(v);
-    return { c, raw, vals, min, max, marcas, y: v => ARR + 14 + (1 - (v - min) / (max - min)) * (altoUtil - 28) };
+    return { c, raw, cambios, vals, min, max, marcas, y: v => ARR + 14 + (1 - (v - min) / (max - min)) * (altoUtil - 28) };
   });
   const guias = escalas.slice(0, 2).map((e, k) => e.marcas.map(v => {
     const yy = e.y(v);
@@ -873,7 +935,7 @@ function grafico(campos) {
   }).join('')).join('');
   const series = escalas.map((e, k) => {
     const col = colores[e.c], pts = e.vals.map((v, i) => [x(i), e.y(v)]);
-    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    const d = pts.map((p, i) => (i && !(calendario && estado.mes && h[i].fecha.slice(0, 4) !== h[i - 1].fecha.slice(0, 4)) ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
     const etiquetas = pts.map((p, i) => {
       if (!conEtiqueta(i)) return '';
       if (porHoras && i === 0 && h[0].base && n > 1 && x(1) - x(0) < 40) return ''; // no tapar el valor de la primera hora
@@ -881,7 +943,7 @@ function grafico(campos) {
       const abajo = yo > yOtro || (yo === yOtro && k === 1), dy = abajo ? 17 : -10, anc = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
       return `<text x="${p[0]}" y="${p[1] + dy}" font-size="11" font-weight="700" fill="${col}" text-anchor="${anc}" paint-order="stroke" stroke="#fff" stroke-width="3">${fmt(e.vals[i])}</text>`;
     }).join('');
-    return `<path d="${d} L ${pts.at(-1)[0]} ${H - ABA} L ${IZQ} ${H - ABA} Z" fill="${col}" opacity=".07"/>
+    return `${calendario ? '' : `<path d="${d} L ${pts.at(-1)[0]} ${H - ABA} L ${IZQ} ${H - ABA} Z" fill="${col}" opacity=".07"/>`}
       ${h[0].aprox && pts.length > 1 ? `<path d="M${pts[0][0]} ${pts[0][1]} L${pts[1][0]} ${pts[1][1]}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 5" opacity=".7"/><path d="${d.replace(/^M[^L]*L/, "M")}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>` : `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>`}
       ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="${col}" stroke-width="2"/>`).join('')}${etiquetas}`;
   }).join('');
@@ -896,14 +958,14 @@ function grafico(campos) {
   // Franjas invisibles por día: al pasar el mouse muestran todos los valores y el cambio vs. el día anterior
   const zonas = h.map((r, i) => {
     const ancho = porHoras ? anchoUtil / 24 : anchoUtil / (n - 1), x0 = Math.max(IZQ, x(i) - ancho / 2);
-    const det = escalas.map(e => { const dlt = i ? e.raw[i] - e.raw[i - 1] : 0; return `${nombre(e.c)}: ${num(e.raw[i])}${ganado && i ? ` · ${fmt(e.vals[i])} en el periodo` : ''}${i ? ` (${dlt >= 0 ? '+' : ''}${num(dlt)})` : ''}`; }).join('\n');
+    const det = escalas.map(e => { const dlt = e.cambios[i]; return `${nombre(e.c)}: ${num(e.raw[i])}${ganado && (i || calendario) ? ` · ${fmt(e.vals[i])} en el periodo` : ''}${(calendario ? r.basePeriodo : i) ? ` (${dlt >= 0 ? '+' : ''}${num(dlt)})` : ''}`; }).join('\n');
     return `<rect class="g-zona" x="${x0}" y="${ARR - 10}" width="${Math.min(ancho, W - DER - x0)}" height="${altoUtil + 10}"><title>${etq(r)}\n${det}</title></rect>`;
   }).join('');
   const sepL = ganado ? 290 : 190;
   const leyenda = escalas.map((e, k) => `<circle cx="${IZQ + 4 + k * sepL}" cy="14" r="4" fill="${colores[e.c]}"/><text x="${IZQ + 13 + k * sepL}" y="18" font-size="11.5" font-weight="700" fill="#111827">${nombre(e.c)} ${ganado ? `${fmt(e.vals.at(-1))} <tspan font-weight="500" fill="#6b7280">(total ${num(e.raw.at(-1))})</tspan>` : num(e.vals.at(-1))}${k < 2 ? ` <tspan font-weight="500" fill="#9ca3af">(eje ${k ? 'der.' : 'izq.'})</tspan>` : ''}</text>`).join('');
   const resumen = escalas.map(e => {
-    const a = e.raw[0], z = e.raw.at(-1), dlt = z - a, dias = Math.max(1, n - 1);
-    const mejor = e.raw.slice(1).map((v, i) => [h[i].aprox ? -Infinity : v - e.raw[i], etq(h[i + 1])]).sort((p, q) => q[0] - p[0])[0];
+    const a = e.raw[0], z = e.raw.at(-1), dlt = e.cambios.reduce((s, v) => s + v, 0), dias = calendario ? Math.max(1, h.filter(r => r.basePeriodo).length) : Math.max(1, n - 1);
+    const mejor = e.cambios.map((v, i) => [h[i - 1]?.aprox ? -Infinity : v, etq(h[i])]).sort((p, q) => q[0] - p[0])[0];
     return `<div class="g-res" style="--c:${colores[e.c]}"><b>${nombre(e.c)}</b>
       <span>Inicio <strong>${num(a)}</strong></span><span>Actual <strong>${num(z)}</strong></span>
       <span>Cambio <strong class="${dlt > 0 ? 'up' : dlt < 0 ? 'down' : ''}">${dlt > 0 ? '+' : ''}${num(dlt)}${a ? ` (${dlt >= 0 ? '+' : ''}${(dlt / a * 100).toFixed(1)} %)` : ''}</strong></span>
@@ -918,13 +980,15 @@ function vCrecimiento() {
   if (modoHora()) return vCrecimientoHoras();
   const h = historialRango(), m = metricas();
   const filas = [...h].reverse().map((x, i, arr) => {
-    const prev = arr[i + 1];
+    const prev = estado.rango === 'calendario' ? x.basePeriodo : arr[i + 1];
     const d = c => { if (!prev) return '<td>—</td>'; const n = (+x[c] || 0) - (+prev[c] || 0); return `<td class="${n > 0 ? 'up' : n < 0 ? 'down' : ''}">${n > 0 ? '+' : ''}${num(n)}</td>`; };
     return `<tr><td>${new Date(x.fecha + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</td>
       <td>${num(x.seguidores)}</td>${d('seguidores')}<td>${num(x.likes)}</td>${d('likes')}<td>${num(x.videos)}</td>${d('videos')}<td>${num(x.seguidos)}</td></tr>`;
   }).join('');
-  const crec = c => { if (h.length < 2) return 0; return (+h.at(-1)[c] || 0) - (+h[0][c] || 0); };
-  const diasN = Math.max(h.length - 1, 1);
+  const crec = c => estado.rango === 'calendario'
+    ? h.reduce((s, r) => s + (r.basePeriodo ? (+r[c] || 0) - (+r.basePeriodo[c] || 0) : 0), 0)
+    : h.length < 2 ? 0 : (+h.at(-1)[c] || 0) - (+h[0][c] || 0);
+  const diasN = Math.max(estado.rango === 'calendario' ? h.filter(r => r.basePeriodo).length : h.length - 1, 1);
   return `
     <section class="grid g4">
       ${kpi('Seguidores ganados', (crec('seguidores') >= 0 ? '+' : '') + num(crec('seguidores')), `<div class="delta eq">en el periodo elegido</div>`, 'i-users', '#db2777')}
@@ -1051,6 +1115,7 @@ function enlazar() {
   });
   document.querySelectorAll('#vista-crec button').forEach(b => b.onclick = () => { estado.vistaCrec = b.dataset.v; pintar(); });
   const rd = $('rango-dia');
+  enlazarCalendarioPeriodo('rango', estado, pintar);
   if (rd) rd.onchange = () => { if (rd.value) { estado.dia = rd.value; rd.blur(); pintar(); } };
   document.querySelectorAll('th[data-k]').forEach(th => th.onclick = () => { estado.orden = th.dataset.k; pintar(); });
   const bus = $('buscar');
@@ -1062,16 +1127,16 @@ cargar();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !estado.cfg) return;
   if (estado.datos?.cuenta && Date.now() - ultimaAuto >= AUTO_MIN * 60000) sincronizar(true);
-  else api('/tiktok/resumen?dias=365').then(d => { estado.datos = d; repintarSeguro(); }).catch(() => {});
+  else api('/tiktok/resumen?dias=todos').then(d => { estado.datos = d; repintarSeguro(); }).catch(() => {});
 });
 </script>
 <script src="analisis.js?v=6"></script>
 <script src="estrategia.js?v=8"></script>
-<script src="salud.js?v=2"></script>
+<script src="salud.js?v=3"></script>
 <script src="pro.js?v=4"></script>
 <script src="horas.js?v=18"></script>
-<script src="sitios.js?v=5"></script>
-<script src="sitios2.js?v=3"></script>
+<script src="sitios.js?v=6"></script>
+<script src="sitios2.js?v=4"></script>
 <script src="clientes.js?v=2"></script>
 <script src="kpi-detalle.js?v=3"></script>
 <script src="detalle.js?v=2"></script>

@@ -58,7 +58,7 @@ document.addEventListener('click', async e => {
   e.preventDefault(); b.disabled = true; b.textContent = 'Actualizando…';
   try {
     await api(`/tiktok/videos/${encodeURIComponent(b.dataset.refrescar)}/actualizar`, { method: 'POST' });
-    estado.datos = await api('/tiktok/resumen?dias=365');
+    estado.datos = await api('/tiktok/resumen?dias=todos');
     document.getElementById('ficha-video')?.remove();
     pintar(); abrirVideo(b.dataset.refrescar); toast('Video actualizado con datos de TikTok');
   } catch (er) { toast(er.message, true); b.disabled = false; b.textContent = 'Actualizar desde TikTok'; }
@@ -66,7 +66,7 @@ document.addEventListener('click', async e => {
 
 // ─── Videos fuera de las métricas (eliminados en TikTok u ocultos a mano) ───
 async function recargarTodo() {
-  estado.datos = await api('/tiktok/resumen?dias=365');
+  estado.datos = await api('/tiktok/resumen?dias=todos');
   estado.horas = {};
   repintarSeguro();
 }

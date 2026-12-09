@@ -22,7 +22,8 @@ function filaPct(etq, n, total, color) {
 
 function seccionesSitio(d) {
   const t = d.total || {}, p = d.prev || {}, r = d.recurrentes || {};
-  const periodoAnt = sit.rango === 'hoy' ? 'ayer a la misma hora' : sit.rango === 'dia' ? 'el día anterior' : `los ${sit.rango} días anteriores`;
+  const periodoAnt = sit.rango === 'calendario' ? etiquetaCalendario({ mes: sit.mes, anio: String(+sit.anio - 1) })
+    : sit.rango === 'hoy' ? 'ayer a la misma hora' : sit.rango === 'dia' ? 'el día anterior' : `los ${sit.rango} días anteriores`;
   const calor = {}; let maxC = 1;
   for (const c of d.calor || []) { calor[c.d + '-' + c.h] = +c.n; maxC = Math.max(maxC, +c.n); }
   const totDur = (d.duraciones || []).reduce((a, x) => a + +x.visitas, 0) || 1;
@@ -32,14 +33,14 @@ function seccionesSitio(d) {
   const colorDur = x => (/0–10/.test(x) ? '#f87171' : /10–30|30–60/.test(x) ? '#fbbf24' : '#10b981');
   const hh = h => String(h).padStart(2, '0');
 
-  const comparacion = `<section class="card panel" style="margin-bottom:16px"><div class="sec-title">Comparado con ${periodoAnt}</div>
+  const comparacion = d.prev ? `<section class="card panel" style="margin-bottom:16px"><div class="sec-title">Comparado con ${periodoAnt}</div>
     <div class="st-comp">
       <div><small>Visitantes</small><b>${num(+t.visitantes || 0)}</b>${deltaSit(t.visitantes, p.visitantes)}</div>
       <div><small>Visitas</small><b>${num(+t.sesiones || 0)}</b>${deltaSit(t.sesiones, p.sesiones)}</div>
       <div><small>Páginas vistas</small><b>${num(+t.vistas || 0)}</b>${deltaSit(t.vistas, p.vistas)}</div>
       <div><small>Tiempo activo</small><b>${dur(t.segundos)}</b>${deltaSit(t.segundos, p.segundos, dur)}</div>
       <div><small>Clics</small><b>${num(+t.clics || 0)}</b>${deltaSit(t.clics, p.clics)}</div>
-    </div></section>`;
+    </div></section>` : '';
 
   const calidad = `<div class="card panel"><div class="sec-title">Calidad de las visitas</div>
       <p class="st-sub">⏱ Cuánto tiempo se quedan</p>
